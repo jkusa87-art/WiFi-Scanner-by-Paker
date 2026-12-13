@@ -42,4 +42,13 @@ canvas{width:100%;display:block}
 .note{color:var(--mut);font-size:12px;padding:8px 14px}
 textarea{width:100%;min-height:130px;background:var(--panel2);border:1px solid var(--line);border-radius:8px;color:var(--txt);padding:8px;font:12px monospace}
 .err{color:var(--bad);padding:8px 18px}
-/* WiFi Scanner by Paker 1.0.0 */
+
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:8px;vertical-align:middle;flex:none}
+.tabs{float:right;text-transform:none;letter-spacing:0}
+.tab{background:var(--panel2);border:1px solid var(--line);color:var(--mut);border-radius:6px;padding:1px 9px;margin-left:4px;cursor:pointer;font-size:12px}
+.tab.on{color:#04101f;background:var(--acc);border-color:var(--acc)}
+.tip{position:absolute;background:#0b101a;border:1px solid var(--line);border-radius:8px;padding:6px 10px;font-size:12px;pointer-events:none;z-index:5;min-width:120px}
+.legend{margin-top:10px;display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:2px 12px;max-height:150px;overflow:auto}
+.lg{display:flex;align-items:center;padding:3px 6px;border-radius:6px;cursor:pointer;font-size:12px}
+.lg:hover,.lg.sel{background:var(--panel2)}
+.lg .nm{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.lg .mt{color:var(--mut);margin-left:8px;white-space:nowrap}

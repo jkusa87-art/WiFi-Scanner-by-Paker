@@ -35,7 +35,7 @@
         <div class="note" style="padding:8px 0 0">Przeglądarka nie ma dostępu do skanowania Wi-Fi, więc strona analizuje dane z aplikacji lub z wklejonego polecenia. Nic nie jest wysyłane na serwer.</div></div></section>
         <section class="card"><h2>Twoje połączenie</h2><div class="pad kv" id="conn"></div></section>`}
       <section class="card" id="recCard"><h2>Rekomendacja kanału</h2><div class="pad" id="rec"></div></section>
-      <section class="card"><h2>Zatłoczenie kanałów</h2><div class="pad"><canvas id="chan" height="170"></canvas></div></section>
+      <section class="card"><h2>Zatłoczenie kanałów <span id="ctabs" class="tabs"></span></h2><div class="pad" style="position:relative"><canvas id="chan" height="230"></canvas><div id="tip" class="tip" hidden></div><div id="legend" class="legend"></div><div class="note" style="padding:6px 0 0">Każda sieć ma swój kolor (ten sam co kropka na liście). Kliknij krzywą lub pozycję legendy, aby ją zaznaczyć.</div></div></section>
       <section class="card" id="detail"><h2>Wybrana sieć</h2><div class="pad" id="det"><div class="empty">Kliknij sieć na liście.</div></div></section>
     </div>
   </main>`;
@@ -47,6 +47,8 @@
     const cls = n >= 3 ? '' : n === 2 ? 'mid' : 'low';
     return `<span class="bars ${cls}">${[0, 1, 2, 3].map((i) => `<i class="${i < n ? 'on' : ''}" style="height:${5 + i * 3}px"></i>`).join('')}</span>`;
   };
+  const PAL=['#3b9eff','#34c98b','#f5b53d','#f0586b','#b583ff','#4fd1d9','#ff8f5a','#9ad94a','#ff6fb5','#c9b27a'];
+  const netColor=(n)=>{ const i=state.nets.map((x)=>x.bssid).sort().indexOf(n.bssid); return PAL[(i<0?0:i)%PAL.length]; };
   const colorOf = (dbm) => (dbm >= -67 ? '#34c98b' : dbm >= -78 ? '#f5b53d' : '#f0586b');
   const showErr = (m) => { const e = $('#err'); e.hidden = !m; e.textContent = m || ''; };
   function download(name, text, type) {
@@ -79,7 +81,7 @@
     const list = visible();
     $('#count').textContent = state.nets.length ? `(${list.length}/${state.nets.length})` : '';
     $('#rows').innerHTML = list.map((n) => `<tr class="row ${n.bssid === state.sel ? 'sel' : ''}" data-b="${n.bssid}">
-      <td>${esc(n.ssid)}</td><td>${bars(n.dbm)}${n.dbm} dBm</td><td>${n.channel}</td><td>${n.band}</td>
+      <td><i class="dot" style="background:${netColor(n)}"></i>${esc(n.ssid)}</td><td>${bars(n.dbm)}${n.dbm} dBm</td><td>${n.channel}</td><td>${n.band}</td>
       <td><span class="tag s${n.securityLevel}">${esc(n.security)}</span></td><td style="color:var(--mut)">${n.bssid}</td></tr>`).join('');
     $('#empty').textContent = state.nets.length ? (list.length ? '' : 'Brak sieci spełniających filtr.') :
       desktop ? 'Brak wyników. Kliknij „Skanuj”.' : 'Wczytaj wynik skanowania z aplikacji lub wklej wynik polecenia.';
@@ -103,27 +105,76 @@
     const r = devicePixelRatio || 1, w = c.clientWidth;
     c.width = w * r; c.height = h * r; const g = c.getContext('2d'); g.scale(r, r); return { g, w, h };
   }
+  /* ---------- wykres zatłoczenia kanałów ---------- */
+  let hit = []; // obszary krzywych do klikania/podpowiedzi
+  function chartBand() {
+    const bands = ['2.4 GHz', '5 GHz', '6 GHz'].filter((b) => state.nets.some((n) => n.band === b));
+    if (state.cband && bands.includes(state.cband)) return state.cband;
+    const f = $('#band').value; if (f && bands.includes(f)) return f;
+    const sel = state.nets.find((n) => n.bssid === state.sel); if (sel) return sel.band;
+    return bands[0] || '2.4 GHz';
+  }
   function drawChannels() {
-    const c = $('#chan'); const { g, w, h } = sizeCanvas(c, 170);
-    g.clearRect(0, 0, w, h);
-    const band = $('#band').value || (state.nets.some((n) => n.band === '2.4 GHz') ? '2.4 GHz' : '5 GHz');
-    const list = state.nets.filter((n) => n.band === band);
-    g.fillStyle = '#8b97b3'; g.font = '11px sans-serif';
-    if (!list.length) { g.fillText('Brak sieci w paśmie ' + band, 10, 20); return; }
+    const band = chartBand();
+    const bands = ['2.4 GHz', '5 GHz', '6 GHz'].filter((b) => state.nets.some((n) => n.band === b));
+    $('#ctabs').innerHTML = bands.map((b) => `<button class="tab ${b === band ? 'on' : ''}" data-b="${b}">${b}</button>`).join('');
+    const c = $('#chan'); const { g, w, h } = sizeCanvas(c, 230);
+    g.clearRect(0, 0, w, h); hit = [];
+    const list = state.nets.filter((n) => n.band === band).sort((x, y) => y.dbm - x.dbm);
+    const lg = $('#legend');
+    if (!list.length) { g.fillStyle = '#8b97b3'; g.font = '12px sans-serif'; g.fillText('Brak sieci w paśmie ' + band, 10, 20); lg.innerHTML = ''; return; }
     const chans = list.map((n) => n.channel);
-    const min = band === '2.4 GHz' ? -1 : Math.min(...chans) - 4, max = band === '2.4 GHz' ? 15 : Math.max(...chans) + 4;
-    const X = (ch) => 10 + ((ch - min) / (max - min)) * (w - 20);
-    const Y = (dbm) => 10 + (1 - (Math.max(-100, Math.min(-30, dbm)) + 100) / 70) * (h - 36);
-    const half = band === '2.4 GHz' ? 2 : 2; // półszerokość w kanałach
-    const palette = ['#3b9eff', '#34c98b', '#f5b53d', '#f0586b', '#b583ff', '#4fd1d9', '#ff8f5a'];
-    list.forEach((n, i) => {
-      const col = palette[i % palette.length], x0 = X(n.channel - half), x1 = X(n.channel + half), xm = X(n.channel), y = Y(n.dbm), yb = h - 26;
-      g.beginPath(); g.moveTo(x0, yb); g.quadraticCurveTo(x0 + (xm - x0) * 0.2, y, xm, y); g.quadraticCurveTo(x1 - (x1 - xm) * 0.2, y, x1, yb);
-      g.fillStyle = col + (n.bssid === state.sel ? '88' : '33'); g.fill(); g.strokeStyle = col; g.lineWidth = n.bssid === state.sel ? 2.5 : 1.2; g.stroke();
+    const is24 = band === '2.4 GHz';
+    const min = is24 ? 0 : Math.min(...chans) - 4, max = is24 ? 14 : Math.max(...chans) + 4;
+    const L = 34, R = 10, T = 14, B = 26, base = h - B;
+    const X = (ch) => L + ((ch - min) / (max - min)) * (w - L - R);
+    const Y = (dbm) => T + (1 - (Math.max(-100, Math.min(-30, dbm)) + 100) / 70) * (base - T);
+    // siatka i oś dBm
+    g.font = '10px sans-serif'; g.textAlign = 'right'; g.lineWidth = 1;
+    [-30, -50, -70, -90].forEach((v) => { const y = Y(v); g.strokeStyle = '#222c44'; g.beginPath(); g.moveTo(L, y); g.lineTo(w - R, y); g.stroke(); g.fillStyle = '#8b97b3'; g.fillText(v, L - 5, y + 3); });
+    const half = 2;
+    // słabsze rysujemy pierwsze, żeby silne były na wierzchu
+    [...list].reverse().forEach((n) => {
+      const col = netColor(n), xm = X(n.channel), x0 = X(n.channel - half), x1 = X(n.channel + half), y = Y(n.dbm), isSel = n.bssid === state.sel;
+      g.beginPath(); g.moveTo(x0, base); g.quadraticCurveTo(x0 + (xm - x0) * 0.2, y, xm, y); g.quadraticCurveTo(x1 - (x1 - xm) * 0.2, y, x1, base);
+      g.fillStyle = col + (isSel ? '77' : '28'); g.fill(); g.strokeStyle = col; g.lineWidth = isSel ? 3 : 1.6; g.stroke();
+      hit.push({ n, xm, x0, x1, y });
     });
-    g.fillStyle = '#8b97b3'; g.textAlign = 'center';
-    const ticks = band === '2.4 GHz' ? [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13] : [...new Set(chans)];
-    ticks.forEach((t) => g.fillText(t, X(t), h - 10));
+    // oś kanałów
+    g.textAlign = 'center'; g.fillStyle = '#8b97b3'; g.font = '11px sans-serif';
+    const ticks = is24 ? range1(1, 13) : [...new Set(chans)].sort((a, b) => a - b);
+    ticks.forEach((t) => g.fillText(t, X(t), h - 9));
+    g.fillText('kanał', w - 18, h - 9);
+    // podpisy nazw przy szczytach (bez nakładania się)
+    g.font = '600 11px sans-serif'; g.textAlign = 'center';
+    const used = []; let shown = 0;
+    for (const n of list) {
+      if (shown >= 9 && n.bssid !== state.sel) continue;
+      let t = n.ssid.length > 14 ? n.ssid.slice(0, 13) + '…' : n.ssid;
+      const tw = g.measureText(t).width + 6, cx = X(n.channel);
+      let ty = Y(n.dbm) - 6, ok = false;
+      for (let k = 0; k < 6 && !ok; k++) {
+        const r = { x: cx - tw / 2, y: ty - 12, w: tw, h: 14 };
+        if (r.y < 2) break;
+        if (!used.some((u) => r.x < u.x + u.w && u.x < r.x + r.w && r.y < u.y + u.h && u.y < r.y + r.h)) { used.push(r); ok = true; } else ty -= 14;
+      }
+      if (!ok && n.bssid !== state.sel) continue;
+      g.fillStyle = '#0f1420dd'; g.fillRect(cx - tw / 2, ty - 11, tw, 14);
+      g.fillStyle = netColor(n); g.fillText(t, cx, ty); shown++;
+    }
+    // legenda
+    lg.innerHTML = list.map((n) => `<div class="lg ${n.bssid === state.sel ? 'sel' : ''}" data-b="${n.bssid}"><i class="dot" style="background:${netColor(n)}"></i><span class="nm">${esc(n.ssid)}</span><span class="mt">kanał ${n.channel} · ${n.dbm} dBm</span></div>`).join('');
+  }
+  function range1(a, b) { const r = []; for (let i = a; i <= b; i++) r.push(i); return r; }
+  function pick(e) {
+    const r = $('#chan').getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
+    const base = r.height - 26; let best = null;
+    for (const k of hit) {
+      if (x < k.x0 || x > k.x1) continue;
+      const t = (x - k.xm) / ((k.x1 - k.x0) / 2), top = base - (base - k.y) * Math.max(0, 1 - t * t);
+      if (y >= top - 3 && y <= base + 2 && (!best || k.n.dbm > best.n.dbm)) best = k;
+    }
+    return best;
   }
 
   function renderDetail() {
@@ -168,6 +219,17 @@
   document.querySelectorAll('th').forEach((th) => th.addEventListener('click', () => {
     const k = th.dataset.k; state.sort = { k, d: state.sort.k === k ? -state.sort.d : (k === 'dbm' ? -1 : 1) }; render();
   }));
+  $('#chan').addEventListener('mousemove', (e) => {
+    const k = pick(e), tip = $('#tip'); $('#chan').style.cursor = k ? 'pointer' : 'default';
+    if (!k) { tip.hidden = true; return; }
+    tip.hidden = false; tip.innerHTML = `<b>${esc(k.n.ssid)}</b><br>kanał ${k.n.channel} · ${k.n.dbm} dBm<br>${esc(k.n.security)}`;
+    const r = $('#chan').getBoundingClientRect(), pr = $('#chan').parentElement.getBoundingClientRect();
+    tip.style.left = Math.min(e.clientX - pr.left + 12, pr.width - 150) + 'px'; tip.style.top = (e.clientY - pr.top + 12) + 'px';
+  });
+  $('#chan').addEventListener('mouseleave', () => { $('#tip').hidden = true; });
+  $('#chan').addEventListener('click', (e) => { const k = pick(e); if (k) { state.sel = k.n.bssid; render(); } });
+  $('#legend').addEventListener('click', (e) => { const r = e.target.closest('.lg'); if (r) { state.sel = r.dataset.b; render(); } });
+  $('#ctabs').addEventListener('click', (e) => { const b = e.target.closest('.tab'); if (b) { state.cband = b.dataset.b; drawChannels(); } });
   $('#q').addEventListener('input', render); $('#band').addEventListener('change', render);
   $('#finder').addEventListener('click', () => {
     state.finder = !state.finder; $('#finder').classList.toggle('pri', state.finder);
