@@ -5,8 +5,49 @@ const run = (cmd, args) => new Promise((res) =>
   execFile(cmd, args, { timeout: 25000, windowsHide: true, maxBuffer: 4 * 1024 * 1024, encoding: 'utf8' },
     (err, stdout, stderr) => res({ err, stdout: stdout || '', stderr: stderr || '' })));
 
+// Windows zwraca z netsh listę z pamięci podręcznej; odświeża ją dopiero po skanie.
+// Zlecamy więc skan przez WlanScan (wlanapi.dll) i chwilę czekamy na wyniki.
+const WLAN_SCAN_PS = `
+Add-Type -TypeDefinition @"
+using System; using System.Runtime.InteropServices;
+public class PakerWlan {
+  [DllImport("wlanapi.dll")] static extern int WlanOpenHandle(uint v, IntPtr r, out uint neg, out IntPtr h);
+  [DllImport("wlanapi.dll")] static extern int WlanCloseHandle(IntPtr h, IntPtr r);
+  [DllImport("wlanapi.dll")] static extern int WlanEnumInterfaces(IntPtr h, IntPtr r, out IntPtr list);
+  [DllImport("wlanapi.dll")] static extern int WlanScan(IntPtr h, ref Guid g, IntPtr ssid, IntPtr ie, IntPtr res);
+  [DllImport("wlanapi.dll")] static extern void WlanFreeMemory(IntPtr p);
+  public static void Scan() {
+    uint n; IntPtr h;
+    if (WlanOpenHandle(2, IntPtr.Zero, out n, out h) != 0) return;
+    IntPtr l;
+    if (WlanEnumInterfaces(h, IntPtr.Zero, out l) == 0) {
+      int c = Marshal.ReadInt32(l);
+      for (int i = 0; i < c; i++) {
+        byte[] b = new byte[16];
+        Marshal.Copy(IntPtr.Add(l, 8 + i * 532), b, 0, 16);
+        Guid g = new Guid(b);
+        WlanScan(h, ref g, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero);
+      }
+      WlanFreeMemory(l);
+    }
+    WlanCloseHandle(h, IntPtr.Zero);
+  }
+}
+"@
+[PakerWlan]::Scan()
+`;
+let lastTrigger = 0;
+async function triggerWinScan() {
+  if (Date.now() - lastTrigger < 6000) return;
+  lastTrigger = Date.now();
+  const enc = Buffer.from(WLAN_SCAN_PS, 'utf16le').toString('base64');
+  await run('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', enc]);
+  await new Promise((r) => setTimeout(r, 3500)); // skan wszystkich kanałów trwa kilka sekund
+}
+
 async function scan() {
   if (process.platform === 'win32') {
+    await triggerWinScan();
     const r = await run('cmd.exe', ['/d', '/c', 'chcp 65001>nul && netsh wlan show networks mode=bssid']);
     const nets = P.parseNetsh(r.stdout);
     if (nets.length) return { networks: nets };
