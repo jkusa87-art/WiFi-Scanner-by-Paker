@@ -1,0 +1,20 @@
+{
+  "id": "wifi-scanner",
+  "name": "WiFi Scanner by Paker",
+  "tagline": {
+    "pl": "znajdzie każdą sieć",
+    "en": "finds every network"
+  },
+  "description": {
+    "pl": "Skaner sieci Wi-Fi: sygnał, kanały, zabezpieczenia, rekomendacja kanału i szukanie routera. Działa też na Androidzie i w przeglądarce.",
+    "en": "Wi-Fi scanner: signal, channels, security, channel recommendation and router finder. Also on Android and in the browser."
+  },
+  "repo": "jkusa87-art/WiFi-Scanner-by-Paker",
+  "asset": "WiFiScanner-Setup-{version}.exe",
+  "silentArgs": "/S",
+  "uninstallKey": "PakerWiFiScanner",
+  "exe": "WiFi Scanner by Paker.exe",
+  "icon": "https://jkusa87-art.github.io/img/wifi-scanner.png",
+  "page": "https://jkusa87-art.github.io/",
+  "category": "narzedzia"
+}
