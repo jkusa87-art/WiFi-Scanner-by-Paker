@@ -1,0 +1,34 @@
+
+Interfejs Wi-Fi w systemie:
+
+SSID 1 : DomowaSiec
+    Typ sieci               : Infrastruktura
+    Uwierzytelnianie        : WPA2-Personal
+    Szyfrowanie             : CCMP
+    BSSID 1                 : aa:bb:cc:dd:ee:01
+         Sygnał             : 88%
+         Typ radia          : 802.11ax
+         Pasmo              : 5 GHz
+         Kanał              : 44
+    BSSID 2                 : aa:bb:cc:dd:ee:02
+         Sygnał             : 64%
+         Typ radia          : 802.11n
+         Pasmo              : 2,4 GHz
+         Kanał              : 6
+
+SSID 2 : Kawiarnia
+    Typ sieci               : Infrastruktura
+    Uwierzytelnianie        : Otwarta
+    Szyfrowanie             : Brak
+    BSSID 1                 : 11:22:33:44:55:66
+         Sygnał             : 40%
+         Typ radia          : 802.11n
+         Kanał              : 1
+
+SSID 3 :
+    Typ sieci               : Infrastruktura
+    Uwierzytelnianie        : WPA3-Personal
+    Szyfrowanie             : CCMP
+    BSSID 1                 : 77:88:99:aa:bb:cc
+         Sygnał             : 52%
+         Kanał              : 11

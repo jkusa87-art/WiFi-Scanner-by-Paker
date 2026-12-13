@@ -1,0 +1,212 @@
+/* WiFi Scanner by Paker — interfejs (desktop Electron + strona) */
+(function () {
+  const W = window.PakerWifi;
+  const desktop = !!window.paker;
+  const $ = (s) => document.querySelector(s);
+  const state = { nets: [], sel: null, sort: { k: 'dbm', d: -1 }, hist: {}, timer: null, finder: false, audio: null, busy: false };
+
+  /* ---------- układ ---------- */
+  $('#app').innerHTML = `
+  <header>
+    <svg class="logo" viewBox="0 0 32 32" fill="none" stroke="#3b9eff" stroke-width="2.6" stroke-linecap="round"><path d="M3 12a19 19 0 0 1 26 0"/><path d="M7.5 17a12.5 12.5 0 0 1 17 0"/><path d="M12 22a6 6 0 0 1 8 0"/><circle cx="16" cy="26.5" r="1.6" fill="#3b9eff"/></svg>
+    <div><h1>WiFi Scanner by Paker</h1><small>znajdzie każdą sieć</small></div>
+    <div class="sp"></div><span id="status" style="color:var(--mut)"></span>
+  </header>
+  <div class="bar">
+    ${desktop ? `<button class="btn pri" id="scan">Skanuj</button>
+    <select id="auto"><option value="0">Auto: wyłączone</option><option value="3000">Auto: co 3 s</option><option value="5000" selected>Auto: co 5 s</option><option value="15000">Auto: co 15 s</option></select>`
+    : `<button class="btn pri" id="import">Wczytaj wynik skanowania</button><input type="file" id="file" accept=".json,.txt,.csv" hidden>`}
+    <input type="search" id="q" placeholder="Szukaj sieci…">
+    <select id="band"><option value="">Wszystkie pasma</option><option>2.4 GHz</option><option>5 GHz</option><option>6 GHz</option></select>
+    <button class="btn" id="finder">Szukaj routera</button>
+    <div class="sp"></div>
+    <button class="btn" id="csv">CSV</button><button class="btn" id="json">JSON</button>
+  </div>
+  <div id="err" class="err" hidden></div>
+  <main>
+    <section class="card"><h2>Sieci w pobliżu <span id="count"></span></h2>
+      <div class="scroll"><table><thead><tr>
+        <th data-k="ssid">Nazwa</th><th data-k="dbm">Sygnał</th><th data-k="channel">Kanał</th><th data-k="band">Pasmo</th><th data-k="securityLevel">Zabezpieczenia</th><th data-k="bssid">BSSID</th>
+      </tr></thead><tbody id="rows"></tbody></table><div id="empty" class="empty"></div></div></section>
+    <div class="side">
+      ${desktop ? '' : `<section class="card" id="importCard"><h2>Wklej wynik skanowania</h2><div class="pad">
+        <textarea id="paste" placeholder="Wklej tutaj wynik polecenia:&#10;netsh wlan show networks mode=bssid   (Windows)&#10;nmcli -t -f SSID,BSSID,CHAN,FREQ,SIGNAL,SECURITY dev wifi list   (Linux)&#10;albo plik JSON wyeksportowany z aplikacji."></textarea>
+        <div style="margin-top:8px"><button class="btn pri" id="parse">Analizuj</button></div>
+        <div class="note" style="padding:8px 0 0">Przeglądarka nie ma dostępu do skanowania Wi-Fi, więc strona analizuje dane z aplikacji lub z wklejonego polecenia. Nic nie jest wysyłane na serwer.</div></div></section>
+        <section class="card"><h2>Twoje połączenie</h2><div class="pad kv" id="conn"></div></section>`}
+      <section class="card" id="recCard"><h2>Rekomendacja kanału</h2><div class="pad" id="rec"></div></section>
+      <section class="card"><h2>Zatłoczenie kanałów</h2><div class="pad"><canvas id="chan" height="170"></canvas></div></section>
+      <section class="card" id="detail"><h2>Wybrana sieć</h2><div class="pad" id="det"><div class="empty">Kliknij sieć na liście.</div></div></section>
+    </div>
+  </main>`;
+
+  /* ---------- pomocnicze ---------- */
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const bars = (dbm) => {
+    const n = dbm >= -55 ? 4 : dbm >= -67 ? 3 : dbm >= -78 ? 2 : dbm >= -90 ? 1 : 0;
+    const cls = n >= 3 ? '' : n === 2 ? 'mid' : 'low';
+    return `<span class="bars ${cls}">${[0, 1, 2, 3].map((i) => `<i class="${i < n ? 'on' : ''}" style="height:${5 + i * 3}px"></i>`).join('')}</span>`;
+  };
+  const colorOf = (dbm) => (dbm >= -67 ? '#34c98b' : dbm >= -78 ? '#f5b53d' : '#f0586b');
+  const showErr = (m) => { const e = $('#err'); e.hidden = !m; e.textContent = m || ''; };
+  function download(name, text, type) {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([text], { type }));
+    a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  }
+
+  /* ---------- dane ---------- */
+  function setNets(nets) {
+    state.nets = nets;
+    const t = Date.now();
+    for (const n of nets) {
+      const h = (state.hist[n.bssid] = state.hist[n.bssid] || []);
+      h.push({ t, dbm: n.dbm }); if (h.length > 120) h.shift();
+    }
+    if (state.sel && !nets.find((n) => n.bssid === state.sel)) state.sel = null;
+    render();
+  }
+  function visible() {
+    const q = $('#q').value.trim().toLowerCase(), b = $('#band').value;
+    const { k, d } = state.sort;
+    return state.nets
+      .filter((n) => (!b || n.band === b) && (!q || (n.ssid + n.bssid).toLowerCase().includes(q)))
+      .sort((x, y) => (x[k] > y[k] ? 1 : x[k] < y[k] ? -1 : 0) * d);
+  }
+
+  /* ---------- rysowanie ---------- */
+  function render() {
+    const list = visible();
+    $('#count').textContent = state.nets.length ? `(${list.length}/${state.nets.length})` : '';
+    $('#rows').innerHTML = list.map((n) => `<tr class="row ${n.bssid === state.sel ? 'sel' : ''}" data-b="${n.bssid}">
+      <td>${esc(n.ssid)}</td><td>${bars(n.dbm)}${n.dbm} dBm</td><td>${n.channel}</td><td>${n.band}</td>
+      <td><span class="tag s${n.securityLevel}">${esc(n.security)}</span></td><td style="color:var(--mut)">${n.bssid}</td></tr>`).join('');
+    $('#empty').textContent = state.nets.length ? (list.length ? '' : 'Brak sieci spełniających filtr.') :
+      desktop ? 'Brak wyników. Kliknij „Skanuj”.' : 'Wczytaj wynik skanowania z aplikacji lub wklej wynik polecenia.';
+    renderRec(); drawChannels(); renderDetail();
+  }
+
+  function renderRec() {
+    const el = $('#rec'); const parts = [];
+    for (const band of ['2.4 GHz', '5 GHz', '6 GHz']) {
+      if (!state.nets.some((n) => n.band === band)) continue;
+      const best = W.bestChannel(state.nets, band);
+      const cnt = state.nets.filter((n) => n.band === band).length;
+      if (best) parts.push(`<div class="rec"><b>${best}</b><div>Najlepszy kanał w paśmie ${band}<br><span style="color:var(--mut)">${cnt} sieci w paśmie${band === '2.4 GHz' ? ' · brane pod uwagę kanały 1, 6, 11' : ''}</span></div></div>`);
+    }
+    const weak = state.nets.filter((n) => n.securityLevel === 0);
+    if (weak.length) parts.push(`<div class="note" style="padding:6px 0 0;color:var(--warn)">Uwaga: ${weak.length} sieci bez ochrony lub z WEP — nie łącz się z nimi bez VPN.</div>`);
+    el.innerHTML = parts.join('<div style="height:10px"></div>') || '<div class="empty" style="padding:10px">Brak danych.</div>';
+  }
+
+  function sizeCanvas(c, h) {
+    const r = devicePixelRatio || 1, w = c.clientWidth;
+    c.width = w * r; c.height = h * r; const g = c.getContext('2d'); g.scale(r, r); return { g, w, h };
+  }
+  function drawChannels() {
+    const c = $('#chan'); const { g, w, h } = sizeCanvas(c, 170);
+    g.clearRect(0, 0, w, h);
+    const band = $('#band').value || (state.nets.some((n) => n.band === '2.4 GHz') ? '2.4 GHz' : '5 GHz');
+    const list = state.nets.filter((n) => n.band === band);
+    g.fillStyle = '#8b97b3'; g.font = '11px sans-serif';
+    if (!list.length) { g.fillText('Brak sieci w paśmie ' + band, 10, 20); return; }
+    const chans = list.map((n) => n.channel);
+    const min = band === '2.4 GHz' ? -1 : Math.min(...chans) - 4, max = band === '2.4 GHz' ? 15 : Math.max(...chans) + 4;
+    const X = (ch) => 10 + ((ch - min) / (max - min)) * (w - 20);
+    const Y = (dbm) => 10 + (1 - (Math.max(-100, Math.min(-30, dbm)) + 100) / 70) * (h - 36);
+    const half = band === '2.4 GHz' ? 2 : 2; // półszerokość w kanałach
+    const palette = ['#3b9eff', '#34c98b', '#f5b53d', '#f0586b', '#b583ff', '#4fd1d9', '#ff8f5a'];
+    list.forEach((n, i) => {
+      const col = palette[i % palette.length], x0 = X(n.channel - half), x1 = X(n.channel + half), xm = X(n.channel), y = Y(n.dbm), yb = h - 26;
+      g.beginPath(); g.moveTo(x0, yb); g.quadraticCurveTo(x0 + (xm - x0) * 0.2, y, xm, y); g.quadraticCurveTo(x1 - (x1 - xm) * 0.2, y, x1, yb);
+      g.fillStyle = col + (n.bssid === state.sel ? '88' : '33'); g.fill(); g.strokeStyle = col; g.lineWidth = n.bssid === state.sel ? 2.5 : 1.2; g.stroke();
+    });
+    g.fillStyle = '#8b97b3'; g.textAlign = 'center';
+    const ticks = band === '2.4 GHz' ? [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13] : [...new Set(chans)];
+    ticks.forEach((t) => g.fillText(t, X(t), h - 10));
+  }
+
+  function renderDetail() {
+    const n = state.nets.find((x) => x.bssid === state.sel);
+    const el = $('#det');
+    if (!n) { el.innerHTML = '<div class="empty">Kliknij sieć na liście.</div>'; return; }
+    if (state.finder) {
+      el.innerHTML = `<div class="meter"><div class="big" style="color:${colorOf(n.dbm)}">${n.dbm} <small style="font-size:18px">dBm</small></div>
+        <div class="hint">${esc(n.ssid)} · ${n.percent}% — idź tam, gdzie liczba jest bliżej zera (−30 = bardzo blisko)</div></div><canvas id="hist" height="110"></canvas>`;
+      beep(n.dbm);
+    } else {
+      el.innerHTML = `<div class="kv"><span>Nazwa</span><span>${esc(n.ssid)}</span><span>BSSID</span><span>${n.bssid}</span>
+        <span>Sygnał</span><span>${n.dbm} dBm (${n.percent}%)</span><span>Kanał</span><span>${n.channel} (${n.freq || '?'} MHz, ${n.band})</span>
+        <span>Zabezpieczenia</span><span>${esc(n.security)}</span>${n.radio ? `<span>Standard</span><span>${esc(n.radio)}</span>` : ''}</div>
+        <div style="margin-top:10px;color:var(--mut)">Sygnał w czasie</div><canvas id="hist" height="110"></canvas>`;
+    }
+    drawHist(state.hist[n.bssid] || []);
+  }
+  function drawHist(h) {
+    const c = $('#hist'); if (!c) return; const { g, w, hh = 110 } = Object.assign(sizeCanvas(c, 110), {});
+    const H = 110; g.clearRect(0, 0, w, H);
+    g.strokeStyle = '#2a3550'; g.fillStyle = '#8b97b3'; g.font = '10px sans-serif';
+    [-30, -50, -70, -90].forEach((v) => { const y = 6 + (1 - (v + 100) / 70) * (H - 12); g.beginPath(); g.moveTo(28, y); g.lineTo(w, y); g.stroke(); g.fillText(v, 0, y + 3); });
+    if (h.length < 2) return;
+    g.beginPath(); h.forEach((p, i) => { const x = 28 + (i / (h.length - 1)) * (w - 30), y = 6 + (1 - (p.dbm + 100) / 70) * (H - 12); i ? g.lineTo(x, y) : g.moveTo(x, y); });
+    g.strokeStyle = '#3b9eff'; g.lineWidth = 2; g.stroke();
+  }
+
+  /* ---------- tryb „szukaj routera” (dźwięk rośnie z sygnałem) ---------- */
+  function beep(dbm) {
+    if (!state.finder) return;
+    try {
+      state.audio = state.audio || new (window.AudioContext || window.webkitAudioContext)();
+      const a = state.audio, o = a.createOscillator(), gn = a.createGain();
+      o.frequency.value = 300 + Math.max(0, Math.min(70, dbm + 100)) * 14;
+      gn.gain.value = 0.05; o.connect(gn); gn.connect(a.destination); o.start(); o.stop(a.currentTime + 0.12);
+    } catch (e) { /* brak dźwięku */ }
+  }
+
+  /* ---------- zdarzenia ---------- */
+  $('#rows').addEventListener('click', (e) => { const r = e.target.closest('tr'); if (r) { state.sel = r.dataset.b; render(); } });
+  document.querySelectorAll('th').forEach((th) => th.addEventListener('click', () => {
+    const k = th.dataset.k; state.sort = { k, d: state.sort.k === k ? -state.sort.d : (k === 'dbm' ? -1 : 1) }; render();
+  }));
+  $('#q').addEventListener('input', render); $('#band').addEventListener('change', render);
+  $('#finder').addEventListener('click', () => {
+    state.finder = !state.finder; $('#finder').classList.toggle('pri', state.finder);
+    if (state.finder && !state.sel && state.nets.length) state.sel = visible()[0].bssid;
+    if (desktop && state.finder && +$('#auto').value === 0) { $('#auto').value = '3000'; schedule(); }
+    render();
+  });
+  $('#csv').addEventListener('click', () => download('wifi-scan.csv', '﻿' + W.toCSV(visible()), 'text/csv'));
+  $('#json').addEventListener('click', () => download('wifi-scan.json', JSON.stringify({ app: 'WiFi Scanner by Paker', time: new Date().toISOString(), networks: visible() }, null, 2), 'application/json'));
+  window.addEventListener('resize', () => { drawChannels(); const n = state.nets.find((x) => x.bssid === state.sel); if (n) drawHist(state.hist[n.bssid] || []); });
+
+  /* ---------- desktop: skanowanie ---------- */
+  async function scan() {
+    if (state.busy) return; state.busy = true; $('#status').textContent = 'Skanowanie…'; showErr('');
+    try {
+      const r = await window.paker.scan();
+      if (r.error) showErr(r.error); else { setNets(r.networks); $('#status').textContent = 'Ostatni skan: ' + new Date().toLocaleTimeString('pl-PL'); }
+    } catch (e) { showErr(String(e)); }
+    state.busy = false; if (!$('#status').textContent.startsWith('Ostatni')) $('#status').textContent = '';
+  }
+  function schedule() { clearInterval(state.timer); const ms = +$('#auto').value; if (ms) state.timer = setInterval(scan, ms); }
+  if (desktop) {
+    $('#scan').addEventListener('click', scan); $('#auto').addEventListener('change', schedule);
+    scan(); schedule();
+  } else {
+    /* ---------- strona: import + informacje o połączeniu ---------- */
+    const load = (text) => {
+      const nets = W.parseAny(text);
+      if (!nets.length) { showErr('Nie rozpoznano żadnej sieci. Sprawdź, czy wkleiłeś pełny wynik polecenia lub plik JSON z aplikacji.'); return; }
+      showErr(''); setNets(nets); $('#status').textContent = `Wczytano ${nets.length} sieci`;
+    };
+    $('#import').addEventListener('click', () => $('#file').click());
+    $('#file').addEventListener('change', async (e) => { const f = e.target.files[0]; if (f) load(await f.text()); e.target.value = ''; });
+    $('#parse').addEventListener('click', () => load($('#paste').value));
+    const c = navigator.connection || {};
+    const rows = [['Połączenie', navigator.onLine ? 'online' : 'offline'], ['Typ', c.type || c.effectiveType || 'brak danych w tej przeglądarce'],
+      ['Szac. prędkość', c.downlink ? c.downlink + ' Mb/s' : 'brak danych'], ['Opóźnienie (RTT)', c.rtt != null ? c.rtt + ' ms' : 'brak danych']];
+    $('#conn').innerHTML = rows.map(([a, b]) => `<span>${a}</span><span>${esc(b)}</span>`).join('');
+    render();
+  }
+  if (desktop) render();
+})();
