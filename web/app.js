@@ -8,7 +8,7 @@
   /* ---------- układ ---------- */
   $('#app').innerHTML = `
   <header>
-    <svg class="logo" viewBox="0 0 32 32" fill="none" stroke="#3b9eff" stroke-width="2.6" stroke-linecap="round"><path d="M3 12a19 19 0 0 1 26 0"/><path d="M7.5 17a12.5 12.5 0 0 1 17 0"/><path d="M12 22a6 6 0 0 1 8 0"/><circle cx="16" cy="26.5" r="1.6" fill="#3b9eff"/></svg>
+    <img class="logo" src="icon.png" alt="">
     <div><h1>WiFi Scanner by Paker</h1><small>znajdzie każdą sieć</small></div>
     <div class="sp"></div><span id="status" style="color:var(--mut)"></span>
   </header>
