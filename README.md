@@ -33,4 +33,4 @@ Wypchnij tag `vX.Y.Z` — workflow `Release` zbuduje APK, instalator Windows i A
 ## Menedżer Paker
 Gotowy wpis do katalogu: `wpis-do-apps.json` (kategoria „Narzędzia”). Dodaj go do `apps.json` na stronie
 (i do kopii w repo Paker-Menedzer) **dopiero po pierwszym wydaniu**, bo Menedżer pobiera instalator z GitHub Releases.
-Ikonę `desktop/icon.png` wgraj na stronę jako `img/wifi-scanner.png`.
+Ikonę `shared/icon.png` wgraj na stronę jako `img/wifi-scanner.png`.
