@@ -42,3 +42,4 @@ canvas{width:100%;display:block}
 .note{color:var(--mut);font-size:12px;padding:8px 14px}
 textarea{width:100%;min-height:130px;background:var(--panel2);border:1px solid var(--line);border-radius:8px;color:var(--txt);padding:8px;font:12px monospace}
 .err{color:var(--bad);padding:8px 18px}
+/* WiFi Scanner by Paker 1.0.0 */
