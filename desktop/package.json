@@ -1,6 +1,6 @@
 {
   "name": "wifi-scanner-by-paker",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "WiFi Scanner by Paker — znajdzie każdą sieć",
   "main": "main.js",
   "author": "jkusa87-art",
@@ -22,14 +22,13 @@
       "preload.js",
       "scanner.js",
       "app/**/*",
+      "build/icon.png",
       "icon.png"
     ],
     "win": {
-      "target": [
-        "nsis"
-      ],
-      "icon": "icon.png",
-      "artifactName": "WiFiScanner-Setup-${version}.${ext}"
+      "target": "nsis",
+      "icon": "build/icon.ico",
+      "artifactName": "WiFiScanner-Windows.exe"
     },
     "linux": {
       "target": [
@@ -37,13 +36,25 @@
       ],
       "icon": "icon.png",
       "category": "Network",
-      "artifactName": "WiFi-Scanner-by-Paker-${version}.${ext}"
+      "artifactName": "WiFiScanner-Linux.${ext}"
     },
     "nsis": {
       "oneClick": false,
       "allowToChangeInstallationDirectory": true,
+      "perMachine": true,
       "guid": "PakerWiFiScanner",
-      "shortcutName": "WiFi Scanner by Paker"
+      "artifactName": "WiFiScanner-Windows.exe",
+      "installerIcon": "build/icon.ico",
+      "uninstallerIcon": "build/icon.ico",
+      "createDesktopShortcut": true,
+      "shortcutName": "WiFi Scanner by Paker",
+      "installerSidebar": "build/installerSidebar.bmp",
+      "uninstallerSidebar": "build/uninstallerSidebar.bmp",
+      "installerHeader": "build/installerHeader.bmp",
+      "installerLanguages": [
+        "pl_PL",
+        "en_US"
+      ]
     }
   }
 }
