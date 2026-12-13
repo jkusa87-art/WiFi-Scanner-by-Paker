@@ -3,6 +3,10 @@ on:
   push:
     tags: ['v*']
   workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Tag wydania, do którego dołączyć pliki'
+        default: 'v1.0.0'
 permissions:
   contents: write
 jobs:
@@ -12,7 +16,8 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: '17' }
-      - uses: android-actions/setup-android@v3
+      - name: Licencje Android SDK
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: '8.7' }
       - name: Build APK
@@ -21,8 +26,10 @@ jobs:
       - name: Rename
         run: cp android/app/build/outputs/apk/debug/app-debug.apk WiFi-Scanner-by-Paker.apk
       - uses: softprops/action-gh-release@v2
-        if: startsWith(github.ref, 'refs/tags/')
-        with: { files: WiFi-Scanner-by-Paker.apk }
+        if: startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch'
+        with:
+          tag_name: ${{ inputs.tag || github.ref_name }}
+          files: WiFi-Scanner-by-Paker.apk
       - uses: actions/upload-artifact@v4
         with: { name: apk, path: WiFi-Scanner-by-Paker.apk }
   desktop:
