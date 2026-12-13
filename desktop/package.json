@@ -1,14 +1,15 @@
 {
   "name": "wifi-scanner-by-paker",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "description": "WiFi Scanner by Paker — znajdzie każdą sieć",
   "main": "main.js",
   "author": "jkusa87-art",
-  "license": "MIT",
+  "license": "GPL-3.0",
   "scripts": {
     "start": "electron .",
     "sync": "node sync.js",
-    "dist": "node sync.js && electron-builder"
+    "dist": "node sync.js && electron-builder --linux AppImage",
+    "dist:win": "node sync.js && electron-builder --win dir"
   },
   "devDependencies": {
     "electron": "^33.0.0",
@@ -26,9 +27,8 @@
       "icon.png"
     ],
     "win": {
-      "target": "nsis",
-      "icon": "build/icon.ico",
-      "artifactName": "WiFiScanner-Windows.exe"
+      "target": "dir",
+      "icon": "build/icon.ico"
     },
     "linux": {
       "target": [
@@ -37,24 +37,6 @@
       "icon": "icon.png",
       "category": "Network",
       "artifactName": "WiFiScanner-Linux.${ext}"
-    },
-    "nsis": {
-      "oneClick": false,
-      "allowToChangeInstallationDirectory": true,
-      "perMachine": true,
-      "guid": "PakerWiFiScanner",
-      "artifactName": "WiFiScanner-Windows.exe",
-      "installerIcon": "build/icon.ico",
-      "uninstallerIcon": "build/icon.ico",
-      "createDesktopShortcut": true,
-      "shortcutName": "WiFi Scanner by Paker",
-      "installerSidebar": "build/installerSidebar.bmp",
-      "uninstallerSidebar": "build/uninstallerSidebar.bmp",
-      "installerHeader": "build/installerHeader.bmp",
-      "installerLanguages": [
-        "pl_PL",
-        "en_US"
-      ]
     }
   }
 }

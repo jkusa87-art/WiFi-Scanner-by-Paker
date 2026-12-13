@@ -32,24 +32,49 @@ jobs:
           files: WiFiScanner-Android.apk
       - uses: actions/upload-artifact@v4
         with: { name: apk, path: WiFiScanner-Android.apk }
-  desktop:
-    strategy:
-      matrix: { os: [windows-latest, ubuntu-latest] }
-    runs-on: ${{ matrix.os }}
+  desktop-linux:
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
       - name: Test parsers
         run: node tests/test.js
-      - name: Build
+      - name: Build AppImage
         working-directory: desktop
         run: |
           npm install
           npm run dist -- --publish never
       - uses: softprops/action-gh-release@v2
-        if: startsWith(github.ref, 'refs/tags/')
+        if: startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch'
         with:
-          files: |
-            desktop/dist/WiFiScanner-Windows.exe
-            desktop/dist/WiFiScanner-Linux.AppImage
+          tag_name: ${{ inputs.tag || github.ref_name }}
+          files: desktop/dist/WiFiScanner-Linux.AppImage
+  desktop-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Build app folder
+        working-directory: desktop
+        run: |
+          npm install
+          npm run dist:win -- --publish never
+      - name: Build installer (NSIS)
+        shell: pwsh
+        run: |
+          if (-not (Test-Path "C:\Program Files (x86)\NSIS\makensis.exe")) { choco install nsis -y --no-progress }
+          $v = node -p "require('./desktop/package.json').version"
+          Push-Location desktop\installer
+          & "C:\Program Files (x86)\NSIS\makensis.exe" /DVERSION=$v /DSRCDIR=..\dist\win-unpacked wifiscanner.nsi
+          if ($LASTEXITCODE -ne 0) { throw "makensis failed" }
+          Pop-Location
+          Copy-Item "desktop\installer\WiFiScanner-Setup-$v.exe" WiFiScanner-Windows.exe
+      - uses: actions/upload-artifact@v4
+        with: { name: windows-installer, path: WiFiScanner-Windows.exe }
+      - uses: softprops/action-gh-release@v2
+        if: startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch'
+        with:
+          tag_name: ${{ inputs.tag || github.ref_name }}
+          files: WiFiScanner-Windows.exe
