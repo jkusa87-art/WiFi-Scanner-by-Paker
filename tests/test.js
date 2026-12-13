@@ -1,0 +1,18 @@
+const assert = require('assert'), fs = require('fs'), P = require('../shared/parsers.js');
+const a = P.parseNetsh(fs.readFileSync(__dirname + '/netsh_pl.txt', 'utf8'));
+assert.strictEqual(a.length, 4);
+assert.deepStrictEqual([a[0].ssid, a[0].channel, a[0].band, a[0].dbm, a[0].security], ['DomowaSiec', 44, '5 GHz', -56, 'WPA2']);
+assert.strictEqual(a[1].band, '2.4 GHz'); assert.strictEqual(a[1].freq, 2437);
+assert.strictEqual(a[2].security, 'Otwarta'); assert.strictEqual(a[2].securityLevel, 0);
+assert.strictEqual(a[3].ssid, '(ukryta)'); assert.strictEqual(a[3].security, 'WPA3');
+const b = P.parseNmcli(fs.readFileSync(__dirname + '/nmcli.txt', 'utf8'));
+assert.strictEqual(b.length, 3);
+assert.strictEqual(b[0].ssid, 'Net:Work'); assert.strictEqual(b[0].bssid, 'aa:bb:cc:dd:ee:10');
+assert.strictEqual(b[1].security, 'Otwarta'); assert.strictEqual(b[2].security, 'WPA2/WPA3'); assert.strictEqual(b[2].band, '5 GHz');
+const all = a.concat(b);
+console.log('congestion 2.4', P.congestion(all, '2.4 GHz'));
+console.log('best 2.4:', P.bestChannel(all, '2.4 GHz'), 'best 5:', P.bestChannel(all, '5 GHz'));
+const j = P.parseAny(JSON.stringify({ networks: [{ ssid: 'x', bssid: 'AA:BB:CC:DD:EE:99', dbm: -60, channel: 36, freq: 5180, security: 'WPA2' }] }));
+assert.strictEqual(j[0].band, '5 GHz'); assert.strictEqual(P.parseAny(fs.readFileSync(__dirname + '/netsh_pl.txt', 'utf8')).length, 4);
+assert.ok(P.toCSV(all).includes('DomowaSiec'));
+console.log('OK');

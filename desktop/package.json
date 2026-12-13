@@ -1,0 +1,49 @@
+{
+  "name": "wifi-scanner-by-paker",
+  "version": "1.0.0",
+  "description": "WiFi Scanner by Paker — znajdzie każdą sieć",
+  "main": "main.js",
+  "author": "jkusa87-art",
+  "license": "MIT",
+  "scripts": {
+    "start": "electron .",
+    "sync": "node sync.js",
+    "dist": "node sync.js && electron-builder"
+  },
+  "devDependencies": {
+    "electron": "^33.0.0",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "io.github.jkusa87art.wifiscanner",
+    "productName": "WiFi Scanner by Paker",
+    "files": [
+      "main.js",
+      "preload.js",
+      "scanner.js",
+      "app/**/*",
+      "icon.png"
+    ],
+    "win": {
+      "target": [
+        "nsis"
+      ],
+      "icon": "icon.png",
+      "artifactName": "WiFiScanner-Setup-${version}.${ext}"
+    },
+    "linux": {
+      "target": [
+        "AppImage"
+      ],
+      "icon": "icon.png",
+      "category": "Network",
+      "artifactName": "WiFi-Scanner-by-Paker-${version}.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "guid": "PakerWiFiScanner",
+      "shortcutName": "WiFi Scanner by Paker"
+    }
+  }
+}
