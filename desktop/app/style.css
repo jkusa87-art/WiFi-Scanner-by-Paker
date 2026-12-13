@@ -3,7 +3,7 @@
 html,body{margin:0;height:100%;background:var(--bg);color:var(--txt);font:14px/1.45 "Segoe UI",system-ui,Roboto,sans-serif}
 button,select,input{font:inherit;color:inherit}
 header{display:flex;align-items:center;gap:12px;padding:12px 18px;border-bottom:1px solid var(--line);background:var(--panel)}
-.logo{width:30px;height:30px}
+.logo{width:38px;height:38px;object-fit:contain}
 header h1{font-size:17px;margin:0;font-weight:600}
 header small{color:var(--mut);display:block;font-size:12px;margin-top:-2px}
 .sp{flex:1}

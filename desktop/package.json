@@ -1,6 +1,6 @@
 {
   "name": "wifi-scanner-by-paker",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "WiFi Scanner by Paker — znajdzie każdą sieć",
   "main": "main.js",
   "author": "jkusa87-art",
