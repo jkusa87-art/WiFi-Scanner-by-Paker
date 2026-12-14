@@ -50,13 +50,20 @@ async function scan() {
     await triggerWinScan();
     const r = await run('cmd.exe', ['/d', '/c', 'chcp 65001>nul && netsh wlan show networks mode=bssid']);
     const nets = P.parseNetsh(r.stdout);
-    if (nets.length) return { networks: nets };
+    if (nets.length) {
+      const ci = await run('cmd.exe', ['/d', '/c', 'chcp 65001>nul && netsh wlan show interfaces']);
+      return { networks: nets, connection: P.parseNetshInterfaces(ci.stdout) };
+    }
     if (/location|lokalizac/i.test(r.stdout)) return { error: 'Windows blokuje skanowanie bez dostępu do lokalizacji. Włącz: Ustawienia → Prywatność i zabezpieczenia → Lokalizacja (oraz zezwól aplikacjom klasycznym).' };
     if (/not running|nie jest uruchomiona|no wireless interface|brak interfejs/i.test(r.stdout + r.stderr)) return { error: 'Nie znaleziono karty Wi-Fi lub usługa WLAN AutoConfig jest wyłączona.' };
     return { error: 'Nie znaleziono sieci. ' + (r.stderr || r.stdout).trim().slice(0, 200) };
   }
   if (process.platform === 'linux') {
-    const r = await run('nmcli', ['-t', '-f', 'SSID,BSSID,CHAN,FREQ,SIGNAL,SECURITY', 'dev', 'wifi', 'list', '--rescan', 'yes']);
+    const args = (fields) => ['-t', '-f', fields, 'dev', 'wifi', 'list', '--rescan', 'yes'];
+    // starsze wersje nmcli nie znają pól BANDWIDTH/RATE — wtedy próbujemy krótszej listy
+    let r = await run('nmcli', args('SSID,BSSID,CHAN,FREQ,SIGNAL,SECURITY,ACTIVE,BANDWIDTH,RATE'));
+    if (!r.stdout.trim()) r = await run('nmcli', args('SSID,BSSID,CHAN,FREQ,SIGNAL,SECURITY,ACTIVE'));
+    if (!r.stdout.trim()) r = await run('nmcli', args('SSID,BSSID,CHAN,FREQ,SIGNAL,SECURITY'));
     if (r.err && !r.stdout) return { error: 'Wymagany jest NetworkManager (nmcli). ' + r.stderr.trim().slice(0, 200) };
     return { networks: P.parseNmcli(r.stdout) };
   }
@@ -64,7 +71,10 @@ async function scan() {
     const air = '/System/Library/PrivateFrameworks/Apple80211.framework/Versions/Current/Resources/airport';
     const r = await run(air, ['-s']);
     const nets = P.parseAirport(r.stdout);
-    if (nets.length) return { networks: nets };
+    if (nets.length) {
+      const ci = await run(air, ['-I']);
+      return { networks: nets, connection: P.parseAirportInfo(ci.stdout) };
+    }
     return { error: 'Nowsze wersje macOS usunęły narzędzie skanowania. Użyj wersji na Androida albo strony z wklejonym wynikiem.' };
   }
   return { error: 'Nieobsługiwany system.' };

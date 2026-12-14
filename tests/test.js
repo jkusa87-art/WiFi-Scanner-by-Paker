@@ -16,3 +16,29 @@ const j = P.parseAny(JSON.stringify({ networks: [{ ssid: 'x', bssid: 'AA:BB:CC:D
 assert.strictEqual(j[0].band, '5 GHz'); assert.strictEqual(P.parseAny(fs.readFileSync(__dirname + '/netsh_pl.txt', 'utf8')).length, 4);
 assert.ok(P.toCSV(all).includes('DomowaSiec'));
 console.log('OK');
+
+// --- 1.1: producent, standard, ukryte sieci, obciążenie, połączenie ---
+(function () {
+  const P = require('../shared/parsers.js');
+  const assert = require('assert');
+  P.setOui('088AF1;MERCUSYS\n9C5322;TP-Link\n0C8AF1;Inny');
+  assert.strictEqual(P.vendorOf('08:8a:f1:1a:af:53'), 'MERCUSYS');
+  assert.strictEqual(P.vendorOf('0e:8a:f1:1a:af:52'), 'Inny'); // bit lokalny wyzerowany: 0e -> 0c
+  assert.strictEqual(P.standardOf('802.11ax', '5 GHz'), 'Wi-Fi 6');
+  assert.strictEqual(P.standardOf('802.11ax', '6 GHz'), 'Wi-Fi 6E');
+  assert.strictEqual(P.standardOf('802.11ac', '5 GHz'), 'Wi-Fi 5');
+  assert.strictEqual(P.standardOf('802.11n', '2.4 GHz'), 'Wi-Fi 4');
+  assert.strictEqual(P.standardOf('802.11be', '5 GHz'), 'Wi-Fi 7');
+  const d = P.estimateDistance(-54, 5180); assert(d >= 2 && d <= 3, 'dystans ' + d);
+  const nets = P.parseNmcli('Halo:08\\:8A\\:F1\\:1A\\:AF\\:52:6:2437 MHz:90:WPA2:yes:40 MHz:300 Mbit/s\n:0E\\:8A\\:F1\\:1A\\:AF\\:52:6:2437 MHz:80:WPA2:no:20 MHz:130 Mbit/s');
+  P.annotate(nets);
+  assert.strictEqual(nets[0].connected, true); assert.strictEqual(nets[0].width, 40);
+  assert.strictEqual(nets[1].hidden, true); assert.strictEqual(nets[1].ssidGuess, 'Halo');
+  const loads = P.channelLoads(nets, '2.4 GHz');
+  assert(loads.find((x) => x.channel === 6).load > loads.find((x) => x.channel === 1).load);
+  assert.strictEqual(P.bestChannel(nets, '2.4 GHz') !== 6, true);
+  const ni = P.parseNetshInterfaces('    Stan                   : Połączono\n    SSID                   : Halo\n    BSSID                  : 08:8a:f1:1a:af:53\n    Typ radia              : 802.11ax\n    Kanał                  : 36\n    Szybkość odbioru (Mb/s): 1201\n    Sygnał                 : 95%\n');
+  assert.strictEqual(ni.ssid, 'Halo'); assert.strictEqual(ni.channel, 36); assert.strictEqual(ni.rate, 1201);
+  assert.strictEqual(P.parseNetshInterfaces('    Stan : Rozłączono\n'), null);
+  console.log('OK 1.1');
+})();

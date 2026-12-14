@@ -25,9 +25,12 @@ import android.widget.*
 import org.json.JSONArray
 import org.json.JSONObject
 import kotlin.math.abs
+import kotlin.math.exp
+import kotlin.math.log10
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
+import kotlin.math.roundToInt
 
 /** WiFi Scanner by Paker — znajdzie każdą sieć. */
 class MainActivity : Activity() {
@@ -35,7 +38,12 @@ class MainActivity : Activity() {
     data class Net(
         val ssid: String, val bssid: String, val dbm: Int, val freq: Int, val channel: Int,
         val band: String, val security: String, val secLevel: Int, val width: Int, val std: String,
+        val hidden: Boolean = false, val ap: String = "", val vendor: String = "", val guess: String = "",
+        val distance: Int = 0, val connected: Boolean = false, val rate: Int = 0,
     )
+
+    /** Obciążenie kanału: 0–100 % (szacunek z mocy i liczby nakładających się sieci). */
+    data class Load(val ch: Int, val load: Int, val count: Int)
 
     private val BG = Color.parseColor("#0F1420")
     private val PANEL = Color.parseColor("#171E2E")
@@ -48,6 +56,12 @@ class MainActivity : Activity() {
     private lateinit var wifi: WifiManager
     private val ui = Handler(Looper.getMainLooper())
     private var nets: List<Net> = emptyList()
+    private var rawNets: List<ScanResult> = emptyList()
+    private var connBssid: String? = null
+    private var connRate = 0
+    private var oui: Map<String, String> = emptyMap()
+    private var paused = false
+    private var chartBand: String? = null
     private var selected: String? = null
     private var finder = false
     private var tone: ToneGenerator? = null
@@ -62,6 +76,8 @@ class MainActivity : Activity() {
     private lateinit var meterValue: TextView
     private lateinit var meterHint: TextView
     private lateinit var finderBtn: Button
+    private lateinit var pauseBtn: Button
+    private lateinit var connLine: TextView
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
@@ -70,6 +86,7 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         wifi = applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
         buildUi()
+        loadOui()
         ensurePermissions()
     }
 
@@ -122,7 +139,7 @@ class MainActivity : Activity() {
 
     private val loop = object : Runnable {
         override fun run() {
-            doScan()
+            if (!paused) doScan()
             ui.postDelayed(this, if (finder) 3000 else 6000)
         }
     }
@@ -147,10 +164,68 @@ class MainActivity : Activity() {
     private fun readResults() {
         val raw: List<ScanResult> = try { wifi.scanResults } catch (e: SecurityException) { emptyList() }
         if (raw.isEmpty()) return
-        nets = raw.map { toNet(it) }.sortedByDescending { it.dbm }
-        if (selected != null && nets.none { it.bssid == selected }) selected = null
+        rawNets = raw
+        try {
+            val ci = wifi.connectionInfo
+            val b = ci?.bssid
+            if (ci != null && b != null && b != "02:00:00:00:00:00") { connBssid = b.lowercase(); connRate = ci.linkSpeed } else connBssid = null
+        } catch (e: Exception) { connBssid = null }
+        rebuild()
         status.text = "Sieci: ${nets.size} · ${java.text.SimpleDateFormat("HH:mm:ss").format(java.util.Date())}"
         refresh()
+    }
+
+    /** Przelicza listę z ostatnich wyników (też po załadowaniu tabeli producentów). */
+    private fun rebuild() {
+        val base = rawNets.map { toNet(it) }
+        val visible = HashMap<String, Net>()
+        for (n in base) if (!n.hidden && !visible.containsKey(n.ap)) visible[n.ap] = n
+        nets = base.map { n ->
+            val sib = visible[n.ap]?.takeIf { it !== n }
+            val own = vendorOf(n.bssid)
+            val v = if (own.isNotEmpty()) own else if (sib != null) vendorOf(sib.bssid) else ""
+            val isConn = n.bssid == connBssid
+            n.copy(
+                vendor = v, guess = if (n.hidden && sib != null) sib.ssid else "", connected = isConn,
+                rate = if (isConn) connRate else 0,
+                std = if (n.std.isEmpty() && sib != null && sib.band == n.band) sib.std else n.std,
+            )
+        }.sortedByDescending { it.dbm }
+        if (selected != null && nets.none { it.bssid == selected }) selected = null
+    }
+
+    // ---------------------------------------------------------------- producent z adresu BSSID (tabela IEEE w assets/oui.txt)
+    private fun loadOui() {
+        Thread {
+            try {
+                val m = HashMap<String, String>(70000)
+                assets.open("oui.txt").bufferedReader().useLines { seq ->
+                    seq.forEach { line -> if (line.length > 7 && line[6] == ';') m[line.substring(0, 6)] = line.substring(7) }
+                }
+                oui = m
+                ui.post { if (rawNets.isNotEmpty()) { rebuild(); refresh() } }
+            } catch (_: Exception) { }
+        }.start()
+    }
+
+    private fun vendorOf(bssid: String): String {
+        val hex = bssid.replace(":", "").uppercase()
+        if (hex.length < 6) return ""
+        val direct = oui[hex.substring(0, 6)]
+        if (direct != null) return direct
+        val first = hex.substring(0, 2).toIntOrNull(16) ?: return ""
+        if ((first and 2) != 0) { // adres administrowany lokalnie (wirtualna sieć routera): wyzeruj bit lokalny
+            val alt = String.format("%02X", first and 2.inv()) + hex.substring(2, 6)
+            return oui[alt] ?: ""
+        }
+        return ""
+    }
+
+    /** Przybliżona odległość (swobodna propagacja) — tylko szacunek, ściany tłumią sygnał. */
+    private fun distanceOf(dbm: Int, f: Int): Int {
+        if (f == 0) return 0
+        val d = 10.0.pow((27.55 - 20 * log10(f.toDouble()) + abs(dbm)) / 20.0)
+        return if (d < 1) 1 else d.roundToInt()
     }
 
     // ---------------------------------------------------------------- model
@@ -173,29 +248,61 @@ class MainActivity : Activity() {
             else -> "Otwarta" to 0
         }
         val width = when (r.channelWidth) { 0 -> 20; 1 -> 40; 2 -> 80; 3 -> 160; 4 -> 160; else -> 20 }
-        val std = if (Build.VERSION.SDK_INT >= 30) when (r.wifiStandard) {
-            4 -> "Wi-Fi 4 (n)"; 5 -> "Wi-Fi 5 (ac)"; 6 -> "Wi-Fi 6 (ax)"; 7 -> "Wi-Fi 7 (be)"; 1 -> "legacy"; else -> ""
-        } else ""
-        @Suppress("DEPRECATION") val name = r.SSID.orEmpty().ifBlank { "(ukryta)" }
         val band = when { r.frequency >= 5925 -> "6 GHz"; r.frequency >= 4900 -> "5 GHz"; else -> "2.4 GHz" }
-        return Net(name, r.BSSID.lowercase(), r.level, r.frequency, channelOf(r.frequency), band, sec, lvl, width, std)
+        val std = if (Build.VERSION.SDK_INT >= 30) when (r.wifiStandard) {
+            4 -> "Wi-Fi 4"; 5 -> "Wi-Fi 5"; 6 -> if (band == "6 GHz") "Wi-Fi 6E" else "Wi-Fi 6"
+            7 -> "802.11ad"; 8 -> "Wi-Fi 7"; 1 -> "802.11a/b/g"; else -> ""
+        } else ""
+        @Suppress("DEPRECATION") val rawName = r.SSID.orEmpty()
+        val hidden = rawName.isBlank()
+        val bssid = r.BSSID.lowercase()
+        return Net(
+            if (hidden) "(ukryta)" else rawName, bssid, r.level, r.frequency, channelOf(r.frequency), band, sec, lvl, width, std,
+            hidden = hidden, ap = bssid.split(":").drop(1).joinToString(":"), distance = distanceOf(r.level, r.frequency),
+        )
     }
 
     private fun colorOf(dbm: Int) = if (dbm >= -67) OK else if (dbm >= -78) WARN else BAD
     private fun secColor(l: Int) = when (l) { 0 -> BAD; 1 -> WARN; 2 -> OK; else -> ACC }
 
-    /** Najmniej zatłoczony kanał (2.4 GHz: tylko 1/6/11). */
-    private fun bestChannel(band: String): Int? {
-        val l = nets.filter { it.band == band }
-        if (l.isEmpty()) return null
-        val cand = if (band == "2.4 GHz") listOf(1, 6, 11) else l.map { it.channel }.distinct()
-        return cand.minByOrNull { ch ->
-            l.sumOf { n ->
-                val w = 10.0.pow((n.dbm + 100) / 20.0)
-                val ov = if (band == "2.4 GHz") max(0.0, 1 - abs(ch - n.channel) / 5.0) else if (ch == n.channel) 1.0 else 0.0
-                ov * w
-            }
+    private fun blockOf(ch: Int, width: Int): Int {
+        val step = max(1, width / 20) * 4
+        val base = if (ch >= 149) 149 else if (ch >= 100) 100 else if (ch in 36..99) 36 else 1
+        return base + (ch - base) / step * step
+    }
+
+    private fun loads(band: String): List<Load> {
+        val l = nets.filter { it.band == band && it.channel > 0 }
+        val chans: List<Int> = when (band) {
+            "2.4 GHz" -> (1..13).toList()
+            "5 GHz" -> (l.map { it.channel } + listOf(36, 40, 44, 48, 149, 153, 157, 161)).distinct().sorted()
+            else -> l.map { it.channel }.distinct().sorted()
         }
+        return chans.map { ch ->
+            var sum = 0.0; var cnt = 0
+            for (n in l) {
+                val pressure = ((n.dbm + 95) / 50.0).coerceIn(0.0, 1.0)
+                val wide = n.width >= 40
+                val ov = if (band == "2.4 GHz") {
+                    val d = abs(ch - n.channel)
+                    if (d >= (if (wide) 6 else 4)) 0.0 else 1 - d / (if (wide) 7.0 else 5.0)
+                } else if (blockOf(ch, n.width) == blockOf(n.channel, n.width)) 1.0 else 0.0
+                if (ov > 0 && pressure > 0) { sum += ov * pressure; cnt++ }
+            }
+            Load(ch, (100 * (1 - exp(-sum / 1.2))).roundToInt(), cnt)
+        }
+    }
+
+    /** Najmniej obciążony kanał (2.4 GHz: tylko 1/6/11; 5 GHz: bez kanałów DFS). */
+    private fun bestChannel(band: String): Load? {
+        if (nets.none { it.band == band }) return null
+        var cand = loads(band)
+        if (band == "2.4 GHz") cand = cand.filter { it.ch == 1 || it.ch == 6 || it.ch == 11 }
+        if (band == "5 GHz") {
+            val nd = cand.filter { it.ch in listOf(36, 40, 44, 48, 149, 153, 157, 161) }
+            if (nd.isNotEmpty()) cand = nd
+        }
+        return cand.minWithOrNull(compareBy<Load>({ it.load }, { it.count }, { it.ch }))
     }
 
     // ---------------------------------------------------------------- interfejs
@@ -215,6 +322,8 @@ class MainActivity : Activity() {
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         }
         bar.addView(btn("Skanuj") { doScan() })
+        pauseBtn = btn("Pauza") { togglePause() }
+        bar.addView(pauseBtn)
         finderBtn = btn("Szukaj routera") { toggleFinder() }
         bar.addView(finderBtn)
         bar.addView(btn("Eksport") { export() })
@@ -222,6 +331,8 @@ class MainActivity : Activity() {
 
         status = TextView(this).apply { setTextColor(MUT); textSize = 12f; setPadding(dp(16), 0, dp(16), dp(4)); text = "Gotowy." }
         root.addView(status)
+        connLine = TextView(this).apply { setTextColor(OK); textSize = 12f; setPadding(dp(16), 0, dp(16), dp(6)); visibility = View.GONE }
+        root.addView(connLine)
 
         meterBox = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER; visibility = View.GONE; setPadding(dp(8), dp(10), dp(8), dp(10))
@@ -241,22 +352,34 @@ class MainActivity : Activity() {
         rec = TextView(this).apply { setTextColor(Color.WHITE); textSize = 13f; setPadding(dp(16), dp(8), dp(16), dp(2)); setBackgroundColor(PANEL) }
         root.addView(rec)
         chart = ChartView(this)
-        root.addView(chart, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(130)))
+        root.addView(chart, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(150)))
         setContentView(root)
     }
 
     private fun refresh() {
         adapter.notifyDataSetChanged()
         val parts = mutableListOf<String>()
-        for (b in listOf("2.4 GHz", "5 GHz", "6 GHz")) bestChannel(b)?.let { parts += "najlepszy kanał $b: $it" }
+        for (b in listOf("2.4 GHz", "5 GHz", "6 GHz")) bestChannel(b)?.let { parts += "najlepszy kanał $b: ${it.ch} (${it.load}%)" }
         val weak = nets.count { it.secLevel == 0 }
         rec.text = (if (parts.isEmpty()) "Brak danych." else parts.joinToString("  ·  ")) +
             (if (weak > 0) "\nUwaga: $weak sieci bez ochrony lub z WEP." else "")
         chart.update(nets, selected)
+        val cur = nets.firstOrNull { it.connected }
+        if (cur != null) {
+            connLine.visibility = View.VISIBLE
+            connLine.text = buildString {
+                append("Połączono: ${cur.ssid} · ${cur.band}, kanał ${cur.channel}")
+                if (cur.width > 20) append(" (${cur.width} MHz)")
+                append(" · ${cur.dbm} dBm")
+                if (cur.rate > 0) append(" · ${cur.rate} Mb/s")
+                if (cur.std.isNotEmpty()) append(" · ${cur.std}")
+                if (cur.vendor.isNotEmpty()) append(" · ${cur.vendor}")
+            }
+        } else connLine.visibility = View.GONE
         val n = nets.find { it.bssid == selected }
         if (finder && n != null) {
             meterValue.text = "${n.dbm} dBm"; meterValue.setTextColor(colorOf(n.dbm))
-            meterHint.text = "${n.ssid} — idź tam, gdzie liczba jest bliżej zera"
+            meterHint.text = "${n.ssid}${if (n.distance > 0) " · ok. ${n.distance} m (szac.)" else ""} — idź tam, gdzie liczba jest bliżej zera"
         } else if (finder) { meterValue.text = "—"; meterHint.text = "Dotknij sieci na liście, aby ją namierzać" }
     }
 
@@ -272,6 +395,13 @@ class MainActivity : Activity() {
                 ui.postDelayed(this, (1400 - strength * 17).toLong().coerceAtLeast(150))
             } else ui.postDelayed(this, 600)
         }
+    }
+
+    private fun togglePause() {
+        paused = !paused
+        pauseBtn.text = if (paused) "Wznów" else "Pauza"
+        status.text = if (paused) "Pauza — automatyczne skanowanie zatrzymane (przycisk „Skanuj” działa)" else "Wznowiono skanowanie."
+        if (!paused) doScan()
     }
 
     private fun toggleFinder() {
@@ -292,7 +422,8 @@ class MainActivity : Activity() {
         val arr = JSONArray()
         nets.forEach {
             arr.put(JSONObject().put("ssid", it.ssid).put("bssid", it.bssid).put("dbm", it.dbm).put("freq", it.freq)
-                .put("channel", it.channel).put("band", it.band).put("security", it.security).put("radio", it.std))
+                .put("channel", it.channel).put("band", it.band).put("security", it.security).put("standard", it.std)
+                .put("width", it.width).put("connected", it.connected))
         }
         val json = JSONObject().put("app", "WiFi Scanner by Paker").put("time", java.util.Date().toString()).put("networks", arr).toString(2)
         startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
@@ -312,13 +443,18 @@ class MainActivity : Activity() {
                 setBackgroundColor(if (n.bssid == selected) Color.parseColor("#1B2C4A") else BG)
             }
             val left = LinearLayout(this@MainActivity).apply { orientation = LinearLayout.VERTICAL }
-            left.addView(TextView(this@MainActivity).apply { text = n.ssid; textSize = 16f; setTextColor(Color.WHITE); typeface = Typeface.DEFAULT_BOLD })
+            left.addView(TextView(this@MainActivity).apply {
+                text = n.ssid + (if (n.guess.isNotEmpty()) "  ≈ ${n.guess}" else "") + (if (n.connected) "  ● połączono" else "")
+                textSize = 16f; setTextColor(if (n.connected) OK else Color.WHITE); typeface = Typeface.DEFAULT_BOLD
+            })
             val sub = TextView(this@MainActivity).apply {
                 textSize = 12f; setTextColor(MUT)
                 text = buildString {
                     append("kanał ${n.channel} · ${n.band} · ${n.width} MHz")
                     if (n.std.isNotEmpty()) append(" · ${n.std}")
+                    if (n.distance > 0) append(" · ok. ${n.distance} m")
                     append("\n${n.bssid}")
+                    if (n.vendor.isNotEmpty()) append(" · ${n.vendor}")
                 }
             }
             left.addView(sub)
@@ -334,35 +470,90 @@ class MainActivity : Activity() {
         private var data: List<Net> = emptyList()
         private var sel: String? = null
         private val p = Paint(Paint.ANTI_ALIAS_FLAG)
-        private val colors = intArrayOf(0xFF3B9EFF.toInt(), 0xFF34C98B.toInt(), 0xFFF5B53D.toInt(), 0xFFF0586B.toInt(), 0xFFB583FF.toInt(), 0xFF4FD1D9.toInt())
+        private val colors = intArrayOf(
+            0xFF3B9EFF.toInt(), 0xFF34C98B.toInt(), 0xFFF5B53D.toInt(), 0xFFF0586B.toInt(), 0xFFB583FF.toInt(),
+            0xFF4FD1D9.toInt(), 0xFFFF8F5A.toInt(), 0xFF9AD94A.toInt(), 0xFFFF6FB5.toInt(), 0xFFC9B27A.toInt(),
+        )
 
-        init { setBackgroundColor(PANEL) }
+        init {
+            setBackgroundColor(PANEL)
+            // dotknięcie wykresu przełącza pasmo (2.4 → 5 → 6 GHz)
+            setOnClickListener {
+                val bands = listOf("2.4 GHz", "5 GHz", "6 GHz").filter { b -> data.any { it.band == b } }
+                if (bands.isNotEmpty()) {
+                    val cur = currentBand()
+                    chartBand = bands[(bands.indexOf(cur) + 1) % bands.size]
+                    invalidate()
+                }
+            }
+        }
+
         fun update(n: List<Net>, s: String?) { data = n; sel = s; invalidate() }
+
+        private fun currentBand(): String {
+            val selNet = data.find { it.bssid == sel }
+            val bands = listOf("2.4 GHz", "5 GHz", "6 GHz").filter { b -> data.any { it.band == b } }
+            return chartBand?.takeIf { it in bands } ?: selNet?.band ?: bands.firstOrNull() ?: "2.4 GHz"
+        }
+
+        private fun colorFor(n: Net): Int {
+            val i = data.map { it.bssid }.sorted().indexOf(n.bssid)
+            return colors[(if (i < 0) 0 else i) % colors.size]
+        }
 
         override fun onDraw(c: Canvas) {
             val w = width.toFloat(); val h = height.toFloat()
-            val selNet = data.find { it.bssid == sel }
-            val band = selNet?.band ?: if (data.any { it.band == "2.4 GHz" }) "2.4 GHz" else "5 GHz"
-            val l = data.filter { it.band == band }
-            p.textSize = dp(11).toFloat(); p.color = MUT; p.style = Paint.Style.FILL
-            c.drawText("Zatłoczenie kanałów — $band", dp(10).toFloat(), dp(14).toFloat(), p)
+            val band = currentBand()
+            val l = data.filter { it.band == band }.sortedByDescending { it.dbm }
+            p.textSize = dp(11).toFloat(); p.color = MUT; p.style = Paint.Style.FILL; p.textAlign = Paint.Align.LEFT
+            c.drawText("Zatłoczenie kanałów — $band (dotknij, aby zmienić pasmo)", dp(10).toFloat(), dp(14).toFloat(), p)
             if (l.isEmpty()) return
             val minC = if (band == "2.4 GHz") -1f else (l.minOf { it.channel } - 4).toFloat()
             val maxC = if (band == "2.4 GHz") 15f else (l.maxOf { it.channel } + 4).toFloat()
             fun x(ch: Float) = dp(10) + (ch - minC) / (maxC - minC) * (w - dp(20))
-            fun y(d: Int) = dp(22) + (1 - (d.coerceIn(-100, -30) + 100) / 70f) * (h - dp(44))
-            val base = h - dp(18)
-            l.forEachIndexed { i, n ->
-                val col = colors[i % colors.size]; val xm = x(n.channel.toFloat()); val x0 = x(n.channel - 2f); val x1 = x(n.channel + 2f); val yy = y(n.dbm)
+            val base = h - dp(34)
+            fun y(d: Int) = dp(24) + (1 - (d.coerceIn(-100, -30) + 100) / 70f) * (base - dp(24))
+            // słabsze rysujemy pierwsze, żeby silne były na wierzchu
+            for (n in l.reversed()) {
+                val half = (n.width / 20f) * 2f
+                val col = colorFor(n); val xm = x(n.channel.toFloat()); val x0 = x(n.channel - half); val x1 = x(n.channel + half); val yy = y(n.dbm)
                 val path = Path().apply { moveTo(x0, base); quadTo(x0 + (xm - x0) * .2f, yy, xm, yy); quadTo(x1 - (x1 - xm) * .2f, yy, x1, base) }
                 p.style = Paint.Style.FILL; p.color = (col and 0x00FFFFFF) or (if (n.bssid == sel) 0x88000000.toInt() else 0x33000000)
                 c.drawPath(path, p)
                 p.style = Paint.Style.STROKE; p.strokeWidth = if (n.bssid == sel) dp(2).toFloat() else dp(1).toFloat(); p.color = col
                 c.drawPath(path, p)
             }
-            p.style = Paint.Style.FILL; p.color = MUT; p.textAlign = Paint.Align.CENTER
+            // nazwy przy szczytach najsilniejszych sieci (bez nakładania się)
+            p.style = Paint.Style.FILL; p.textSize = dp(10).toFloat(); p.textAlign = Paint.Align.CENTER
+            val used = ArrayList<RectF>(); var shown = 0
+            for (n in l) {
+                if (shown >= 6 && n.bssid != sel) continue
+                val t = if (n.ssid.length > 12) n.ssid.take(11) + "…" else n.ssid
+                val tw = p.measureText(t) + dp(4)
+                val cx = x(n.channel.toFloat()); var ty = y(n.dbm) - dp(3)
+                var ok = false; var k = 0
+                while (k < 5 && !ok) {
+                    val r = RectF(cx - tw / 2, ty - dp(11), cx + tw / 2, ty + dp(2))
+                    if (r.top < dp(16)) break
+                    if (used.none { RectF.intersects(it, r) }) { used.add(r); ok = true } else ty -= dp(11)
+                    k++
+                }
+                if (!ok) continue
+                p.color = colorFor(n); c.drawText(t, cx, ty, p); shown++
+            }
+            // pasek obciążenia pod każdym kanałem: zielony wolny, żółty zajęty, czerwony przeciążony
+            val ld = loads(band).associateBy { it.ch }
             val ticks = if (band == "2.4 GHz") (1..13).toList() else l.map { it.channel }.distinct()
-            ticks.forEach { c.drawText("$it", x(it.toFloat()), h - dp(4), p) }
+            for (t in ticks) {
+                val v = ld[t]?.load ?: 0
+                val st = dp(7).toFloat()
+                p.color = if (v < 25) OK else if (v < 55) WARN else BAD
+                val cx = x(t.toFloat())
+                c.drawRect(cx - dp(5), base + dp(3), cx + dp(5), base + dp(3) + st, p)
+                p.color = MUT; p.textSize = dp(10).toFloat()
+                c.drawText("$t", cx, h - dp(12), p)
+                c.drawText("$v%", cx, h - dp(2), p)
+            }
             p.textAlign = Paint.Align.LEFT
         }
     }
