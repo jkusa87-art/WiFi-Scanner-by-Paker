@@ -78,6 +78,10 @@ class MainActivity : Activity() {
     private lateinit var finderBtn: Button
     private lateinit var pauseBtn: Button
     private lateinit var connLine: TextView
+    private lateinit var tabNets: Button
+    private lateinit var tabChan: Button
+    private lateinit var chanView: LinearLayout
+    private lateinit var bandRow: LinearLayout
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
@@ -342,6 +346,17 @@ class MainActivity : Activity() {
         meterBox.addView(meterValue); meterBox.addView(meterHint)
         root.addView(meterBox)
 
+        // zakładki: Sieci (lista) | Kanały (wykres zatłoczenia i rekomendacje) – jedno i drugie naraz się nie mieści
+        val tabs = LinearLayout(this).apply { setPadding(dp(8), dp(4), dp(8), dp(6)) }
+        fun tab(t: String, f: () -> Unit) = Button(this).apply {
+            text = t; isAllCaps = false; textSize = 14f; setOnClickListener { f() }
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { setMargins(dp(4), 0, dp(4), 0) }
+        }
+        tabNets = tab("Sieci") { showView(false) }
+        tabChan = tab("Kanały") { showView(true) }
+        tabs.addView(tabNets); tabs.addView(tabChan)
+        root.addView(tabs)
+
         adapter = NetAdapter()
         list = ListView(this).apply {
             this.adapter = this@MainActivity.adapter; divider = null
@@ -349,11 +364,25 @@ class MainActivity : Activity() {
         }
         root.addView(list, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
 
-        rec = TextView(this).apply { setTextColor(Color.WHITE); textSize = 13f; setPadding(dp(16), dp(8), dp(16), dp(2)); setBackgroundColor(PANEL) }
-        root.addView(rec)
+        chanView = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE }
+        rec = TextView(this).apply { setTextColor(Color.WHITE); textSize = 13f; setPadding(dp(16), dp(8), dp(16), dp(6)); setBackgroundColor(PANEL) }
+        chanView.addView(rec)
+        bandRow = LinearLayout(this).apply { setPadding(dp(8), dp(4), dp(8), dp(4)) }
+        chanView.addView(bandRow)
         chart = ChartView(this)
-        root.addView(chart, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(150)))
+        chanView.addView(chart, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        root.addView(chanView, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        showView(false)
         setContentView(root)
+    }
+
+    private fun showView(chan: Boolean) {
+        list.visibility = if (chan) View.GONE else View.VISIBLE
+        chanView.visibility = if (chan) View.VISIBLE else View.GONE
+        meterBox.visibility = if (!chan && finder) View.VISIBLE else View.GONE
+        tabNets.setBackgroundColor(if (!chan) ACC else PANEL); tabNets.setTextColor(if (!chan) Color.BLACK else Color.WHITE)
+        tabChan.setBackgroundColor(if (chan) ACC else PANEL); tabChan.setTextColor(if (chan) Color.BLACK else Color.WHITE)
+        if (chan) chart.invalidate()
     }
 
     private fun refresh() {
@@ -364,6 +393,15 @@ class MainActivity : Activity() {
         rec.text = (if (parts.isEmpty()) "Brak danych." else parts.joinToString("  ·  ")) +
             (if (weak > 0) "\nUwaga: $weak sieci bez ochrony lub z WEP." else "")
         chart.update(nets, selected)
+        val bandsNow = listOf("2.4 GHz", "5 GHz", "6 GHz").filter { b -> nets.any { it.band == b } }
+        val curBand = chart.shownBand()
+        bandRow.removeAllViews()
+        for (b in bandsNow) bandRow.addView(Button(this).apply {
+            text = b; isAllCaps = false; textSize = 12f
+            setBackgroundColor(if (b == curBand) ACC else PANEL); setTextColor(if (b == curBand) Color.BLACK else Color.WHITE)
+            setOnClickListener { chartBand = b; refresh() }
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { setMargins(dp(4), 0, dp(4), 0) }
+        })
         val cur = nets.firstOrNull { it.connected }
         if (cur != null) {
             connLine.visibility = View.VISIBLE
@@ -406,6 +444,7 @@ class MainActivity : Activity() {
 
     private fun toggleFinder() {
         finder = !finder
+        if (finder) showView(false) else meterBox.visibility = View.GONE
         meterBox.visibility = if (finder) View.VISIBLE else View.GONE
         finderBtn.text = if (finder) "Zakończ szukanie" else "Szukaj routera"
         if (finder) {
@@ -489,6 +528,7 @@ class MainActivity : Activity() {
         }
 
         fun update(n: List<Net>, s: String?) { data = n; sel = s; invalidate() }
+        fun shownBand(): String = currentBand()
 
         private fun currentBand(): String {
             val selNet = data.find { it.bssid == sel }
