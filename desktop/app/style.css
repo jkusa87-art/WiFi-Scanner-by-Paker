@@ -64,4 +64,12 @@ textarea{width:100%;min-height:130px;background:var(--panel2);border:1px solid v
 .bar2 i.free,.bar2 i.busy,.bar2 i.overloaded{color:inherit}
 span.free,span.busy,span.overloaded{background:none}
 
+.views{display:flex;gap:8px;padding:10px 18px 0}
+.vtab{background:var(--panel2);border:1px solid var(--line);color:var(--mut);border-radius:99px;padding:6px 22px;cursor:pointer;font-weight:600}
+.vtab.on{background:var(--acc);border-color:var(--acc);color:#04101f}
+/* Widok „Sieci”: lista i szczegóły; widok „Kanały”: wykres i obciążenie */
+main[data-view=sieci] #chanCard,main[data-view=sieci] #recCard,main[data-view=sieci] #loadCard{display:none}
+main[data-view=kanaly]{grid-template-columns:1fr}
+main[data-view=kanaly] #netCard,main[data-view=kanaly] #importCard,main[data-view=kanaly] #connCard,main[data-view=kanaly] #detail{display:none}
+main[data-view=kanaly] .side{overflow:visible}
 [hidden]{display:none!important}

@@ -23,8 +23,9 @@
     <button class="btn" id="csv">CSV</button><button class="btn" id="json">JSON</button>
   </div>
   <div id="err" class="err" hidden></div>
-  <main>
-    <section class="card"><h2>Sieci w pobliżu <span id="count"></span></h2>
+  <nav class="views"><button class="vtab on" data-v="sieci">Sieci</button><button class="vtab" data-v="kanaly">Kanały</button></nav>
+  <main data-view="sieci">
+    <section class="card" id="netCard"><h2>Sieci w pobliżu <span id="count"></span></h2>
       <div class="scroll"><table><thead><tr>
         <th data-k="ssid">Nazwa</th><th data-k="dbm">Sygnał</th><th data-k="channel">Kanał</th><th data-k="band">Pasmo</th><th data-k="standard">Standard</th><th data-k="securityLevel">Zabezpieczenia</th><th data-k="vendor">Producent</th><th data-k="bssid">BSSID</th>
       </tr></thead><tbody id="rows"></tbody></table><div id="empty" class="empty"></div></div></section>
@@ -36,7 +37,7 @@
         <section class="card"><h2>Twoje połączenie</h2><div class="pad kv" id="conn"></div></section>`}
       <section class="card" id="connCard" hidden><h2>Połączono z</h2><div class="pad" id="connNow"></div></section>
       <section class="card" id="recCard"><h2>Rekomendacja kanału</h2><div class="pad" id="rec"></div></section>
-      <section class="card"><h2>Zatłoczenie kanałów <span id="ctabs" class="tabs"></span></h2><div class="pad" style="position:relative"><canvas id="chan" height="230"></canvas><div id="tip" class="tip" hidden></div><div id="legend" class="legend"></div><div class="note" style="padding:6px 0 0">Każda sieć ma swój kolor (ten sam co kropka na liście). Kliknij krzywą lub pozycję legendy, aby ją zaznaczyć. Szerokie kanały (40/80 MHz) są rysowane szerzej.</div></div></section>
+      <section class="card" id="chanCard"><h2>Zatłoczenie kanałów <span id="ctabs" class="tabs"></span></h2><div class="pad" style="position:relative"><canvas id="chan" height="230"></canvas><div id="tip" class="tip" hidden></div><div id="legend" class="legend"></div><div class="note" style="padding:6px 0 0">Każda sieć ma swój kolor (ten sam co kropka na liście). Kliknij krzywą lub pozycję legendy, aby ją zaznaczyć. Szerokie kanały (40/80 MHz) są rysowane szerzej.</div></div></section>
       <section class="card" id="loadCard"><h2>Obciążenie kanałów <span id="ltabs" class="tabs"></span></h2><div class="pad" id="loads"></div></section>
       <section class="card" id="detail"><h2>Wybrana sieć</h2><div class="pad" id="det"><div class="empty">Kliknij sieć na liście.</div></div></section>
     </div>
@@ -270,6 +271,13 @@
   $('#legend').addEventListener('click', (e) => { const r = e.target.closest('.lg'); if (r) { state.sel = r.dataset.b; render(); } });
   $('#ctabs').addEventListener('click', (e) => { const b = e.target.closest('.tab'); if (b) { state.cband = b.dataset.b; drawChannels(); renderLoads(); } });
   $('#ltabs').addEventListener('click', (e) => { const b = e.target.closest('.tab'); if (b) { state.cband = b.dataset.b; drawChannels(); renderLoads(); } });
+  document.querySelector('.views').addEventListener('click', (e) => {
+    const b = e.target.closest('.vtab'); if (!b) return;
+    state.view = b.dataset.v;
+    document.querySelectorAll('.vtab').forEach((t) => t.classList.toggle('on', t === b));
+    document.querySelector('main').dataset.view = state.view;
+    render();
+  });
   $('#q').addEventListener('input', render); $('#band').addEventListener('change', render);
   $('#finder').addEventListener('click', () => {
     state.finder = !state.finder; $('#finder').classList.toggle('pri', state.finder);
