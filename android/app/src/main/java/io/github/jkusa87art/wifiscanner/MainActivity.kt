@@ -372,6 +372,7 @@ class MainActivity : Activity() {
         chart = ChartView(this)
         chanView.addView(chart, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         root.addView(chanView, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        root.addView(PakerAds.view(this, "wifi-scanner"))
         showView(false)
         setContentView(root)
     }
