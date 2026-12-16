@@ -109,8 +109,8 @@ FunctionEnd
 
 LangString T_WELCOME ${LANG_POLISH} "WiFi Scanner by Paker"
 LangString T_WELCOME ${LANG_ENGLISH} "WiFi Scanner by Paker"
-LangString T_WELCOME_TEXT ${LANG_POLISH} "Darmowy skaner sieci Wi-Fi z rodziny programów Paker – bez reklam, bez konta i bez śledzenia.$\r$\n$\r$\nPokazuje sieci w pobliżu, siłę sygnału, kanały i zabezpieczenia, podpowiada najlepszy kanał dla routera i pomaga znaleźć router po sygnale.$\r$\n$\r$\nKliknij Dalej, aby kontynuować."
-LangString T_WELCOME_TEXT ${LANG_ENGLISH} "A free Wi-Fi scanner from the Paker family of programs – no ads, no account and no tracking.$\r$\n$\r$\nIt shows nearby networks, signal strength, channels and security, suggests the best channel for your router and helps you find the router by its signal.$\r$\n$\r$\nClick Next to continue."
+LangString T_WELCOME_TEXT ${LANG_POLISH} "Darmowy skaner sieci Wi-Fi z rodziny programów Paker – bez konta.$\r$\n$\r$\nPokazuje sieci w pobliżu, siłę sygnału, kanały i zabezpieczenia, podpowiada najlepszy kanał dla routera i pomaga znaleźć router po sygnale.$\r$\n$\r$\nKliknij Dalej, aby kontynuować."
+LangString T_WELCOME_TEXT ${LANG_ENGLISH} "A free Wi-Fi scanner from the Paker family of programs – no account needed.$\r$\n$\r$\nIt shows nearby networks, signal strength, channels and security, suggests the best channel for your router and helps you find the router by its signal.$\r$\n$\r$\nClick Next to continue."
 LangString T_FINISH ${LANG_POLISH} "Gotowe"
 LangString T_FINISH ${LANG_ENGLISH} "Done"
 LangString T_FINISH_TEXT ${LANG_POLISH} "WiFi Scanner by Paker jest zainstalowany.$\r$\n$\r$\nProgram niczego nie wysyła z Twojego komputera. Aby skanować sieci, Windows 11 wymaga włączonej lokalizacji."
