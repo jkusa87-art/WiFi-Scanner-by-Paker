@@ -42,3 +42,7 @@ Wypchnij tag `vX.Y.Z` — workflow `Release` zbuduje APK, instalator Windows i A
 Gotowy wpis do katalogu: `wpis-do-apps.json` (kategoria „Narzędzia”). Dodaj go do `apps.json` na stronie
 (i do kopii w repo Paker-Menedzer) **dopiero po pierwszym wydaniu**, bo Menedżer pobiera instalator z GitHub Releases.
 Ikonę `shared/icon.png` wgraj na stronę jako `img/wifi-scanner.png`.
+
+## Standard
+
+Program trzyma się [standardu programów Paker](https://jkusa87-art.github.io/STANDARD.md): instalator, ikona i animacja, 14 języków, motyw, pasek banerowy.
