@@ -6,8 +6,8 @@ android {
         applicationId 'io.github.jkusa87art.wifiscanner'
         minSdk 24
         targetSdk 34
-        versionCode 17
-        versionName '1.1.10'
+        versionCode 18
+        versionName '1.1.11'
     }
     signingConfigs {
         // Wspólny klucz rodziny Paker (z sekretów GitHuba); bez niego – klucz testowy
