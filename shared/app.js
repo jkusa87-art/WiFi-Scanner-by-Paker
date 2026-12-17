@@ -10,7 +10,7 @@
   <header>
     <img class="logo" src="icon.png" alt="">
     <div><h1>WiFi Scanner by Paker</h1><small>znajdzie każdą sieć</small></div>
-    <div class="sp"></div><span id="status" style="color:var(--mut)"></span>
+    <div class="sp"></div><span id="status" style="color:var(--mut)"></span><select id="lang" aria-label="Language" data-notr style="width:auto;margin-left:8px"></select>
   </header>
   <div class="bar">
     ${desktop ? `<button class="btn pri" id="scan">Skanuj</button>
@@ -162,7 +162,7 @@
     g.clearRect(0, 0, w, h); hit = [];
     const list = state.nets.filter((n) => n.band === band).sort((x, y) => y.dbm - x.dbm);
     const lg = $('#legend');
-    if (!list.length) { g.fillStyle = cv('--mut'); g.font = '12px sans-serif'; g.fillText('Brak sieci w paśmie ' + band, 10, 20); lg.innerHTML = ''; return; }
+    if (!list.length) { g.fillStyle = cv('--mut'); g.font = '12px sans-serif'; g.fillText(window.T ? window.T('Brak sieci w paśmie {0}', band) : 'Brak sieci w paśmie ' + band, 10, 20); lg.innerHTML = ''; return; }
     const chans = list.map((n) => n.channel);
     const is24 = band === '2.4 GHz';
     const min = is24 ? 0 : Math.min(...chans) - 4, max = is24 ? 14 : Math.max(...chans) + 4;
@@ -183,7 +183,7 @@
     g.textAlign = 'center'; g.fillStyle = cv('--mut'); g.font = '11px sans-serif';
     const ticks = is24 ? range1(1, 13) : [...new Set(chans)].sort((a, b) => a - b);
     ticks.forEach((t) => g.fillText(t, X(t), h - 9));
-    g.fillText('kanał', w - 18, h - 9);
+    g.fillText(window.T ? window.T('kanał') : 'kanał', w - 18, h - 9);
     // podpisy nazw przy szczytach (bez nakładania się)
     g.font = '600 11px sans-serif'; g.textAlign = 'center';
     const used = []; let shown = 0;
@@ -296,7 +296,7 @@
     if (state.busy) return; state.busy = true; $('#status').textContent = 'Skanowanie…'; showErr('');
     try {
       const r = await window.paker.scan();
-      if (r.error) showErr(r.error); else { setNets(r.networks, r.connection); $('#status').textContent = 'Ostatni skan: ' + new Date().toLocaleTimeString('pl-PL'); }
+      if (r.error) showErr(r.error); else { setNets(r.networks, r.connection); $('#status').textContent = 'Ostatni skan: ' + new Date().toLocaleTimeString(window.PakerI18n && window.PakerI18n.lang !== 'pl' ? window.PakerI18n.lang : 'pl-PL'); }
     } catch (e) { showErr(String(e)); }
     state.busy = false; if (!$('#status').textContent.startsWith('Ostatni')) $('#status').textContent = '';
   }
