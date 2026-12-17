@@ -50,6 +50,7 @@
     const cls = n >= 3 ? '' : n === 2 ? 'mid' : 'low';
     return `<span class="bars ${cls}">${[0, 1, 2, 3].map((i) => `<i class="${i < n ? 'on' : ''}" style="height:${5 + i * 3}px"></i>`).join('')}</span>`;
   };
+  const cv = (n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim() || '#8b97b3';
   const PAL=['#3b9eff','#34c98b','#f5b53d','#f0586b','#b583ff','#4fd1d9','#ff8f5a','#9ad94a','#ff6fb5','#c9b27a'];
   const netColor=(n)=>{ const i=state.nets.map((x)=>x.bssid).sort().indexOf(n.bssid); return PAL[(i<0?0:i)%PAL.length]; };
   const colorOf = (dbm) => (dbm >= -67 ? '#34c98b' : dbm >= -78 ? '#f5b53d' : '#f0586b');
@@ -161,7 +162,7 @@
     g.clearRect(0, 0, w, h); hit = [];
     const list = state.nets.filter((n) => n.band === band).sort((x, y) => y.dbm - x.dbm);
     const lg = $('#legend');
-    if (!list.length) { g.fillStyle = '#8b97b3'; g.font = '12px sans-serif'; g.fillText('Brak sieci w paśmie ' + band, 10, 20); lg.innerHTML = ''; return; }
+    if (!list.length) { g.fillStyle = cv('--mut'); g.font = '12px sans-serif'; g.fillText('Brak sieci w paśmie ' + band, 10, 20); lg.innerHTML = ''; return; }
     const chans = list.map((n) => n.channel);
     const is24 = band === '2.4 GHz';
     const min = is24 ? 0 : Math.min(...chans) - 4, max = is24 ? 14 : Math.max(...chans) + 4;
@@ -170,7 +171,7 @@
     const Y = (dbm) => T + (1 - (Math.max(-100, Math.min(-30, dbm)) + 100) / 70) * (base - T);
     // siatka i oś dBm
     g.font = '10px sans-serif'; g.textAlign = 'right'; g.lineWidth = 1;
-    [-30, -50, -70, -90].forEach((v) => { const y = Y(v); g.strokeStyle = '#222c44'; g.beginPath(); g.moveTo(L, y); g.lineTo(w - R, y); g.stroke(); g.fillStyle = '#8b97b3'; g.fillText(v, L - 5, y + 3); });
+    [-30, -50, -70, -90].forEach((v) => { const y = Y(v); g.strokeStyle = cv('--line'); g.beginPath(); g.moveTo(L, y); g.lineTo(w - R, y); g.stroke(); g.fillStyle = cv('--mut'); g.fillText(v, L - 5, y + 3); });
     // słabsze rysujemy pierwsze, żeby silne były na wierzchu
     [...list].reverse().forEach((n) => {
       const half = ((n.width || 20) / 20) * 2, col = netColor(n), xm = X(n.channel), x0 = X(n.channel - half), x1 = X(n.channel + half), y = Y(n.dbm), isSel = n.bssid === state.sel;
@@ -179,7 +180,7 @@
       hit.push({ n, xm, x0, x1, y });
     });
     // oś kanałów
-    g.textAlign = 'center'; g.fillStyle = '#8b97b3'; g.font = '11px sans-serif';
+    g.textAlign = 'center'; g.fillStyle = cv('--mut'); g.font = '11px sans-serif';
     const ticks = is24 ? range1(1, 13) : [...new Set(chans)].sort((a, b) => a - b);
     ticks.forEach((t) => g.fillText(t, X(t), h - 9));
     g.fillText('kanał', w - 18, h - 9);
@@ -197,7 +198,7 @@
         if (!used.some((u) => r.x < u.x + u.w && u.x < r.x + r.w && r.y < u.y + u.h && u.y < r.y + r.h)) { used.push(r); ok = true; } else ty -= 14;
       }
       if (!ok && n.bssid !== state.sel) continue;
-      g.fillStyle = '#0f1420dd'; g.fillRect(cx - tw / 2, ty - 11, tw, 14);
+      g.fillStyle = cv('--bg') + 'dd'; g.fillRect(cx - tw / 2, ty - 11, tw, 14);
       g.fillStyle = netColor(n); g.fillText(t, cx, ty); shown++;
     }
     // legenda
@@ -236,7 +237,7 @@
   function drawHist(h) {
     const c = $('#hist'); if (!c) return; const { g, w, hh = 110 } = Object.assign(sizeCanvas(c, 110), {});
     const H = 110; g.clearRect(0, 0, w, H);
-    g.strokeStyle = '#2a3550'; g.fillStyle = '#8b97b3'; g.font = '10px sans-serif';
+    g.strokeStyle = cv('--line'); g.fillStyle = cv('--mut'); g.font = '10px sans-serif';
     [-30, -50, -70, -90].forEach((v) => { const y = 6 + (1 - (v + 100) / 70) * (H - 12); g.beginPath(); g.moveTo(28, y); g.lineTo(w, y); g.stroke(); g.fillText(v, 0, y + 3); });
     if (h.length < 2) return;
     g.beginPath(); h.forEach((p, i) => { const x = 28 + (i / (h.length - 1)) * (w - 30), y = 6 + (1 - (p.dbm + 100) / 70) * (H - 12); i ? g.lineTo(x, y) : g.moveTo(x, y); });
@@ -287,6 +288,7 @@
   });
   $('#csv').addEventListener('click', () => download('wifi-scan.csv', '﻿' + W.toCSV(visible()), 'text/csv'));
   $('#json').addEventListener('click', () => download('wifi-scan.json', JSON.stringify({ app: 'WiFi Scanner by Paker', time: new Date().toISOString(), networks: visible() }, null, 2), 'application/json'));
+  new MutationObserver(() => { drawChannels(); const n = state.nets.find((x) => x.bssid === state.sel); if (n) drawHist(state.hist[n.bssid] || []); }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
   window.addEventListener('resize', () => { drawChannels(); const n = state.nets.find((x) => x.bssid === state.sel); if (n) drawHist(state.hist[n.bssid] || []); });
 
   /* ---------- desktop: skanowanie ---------- */

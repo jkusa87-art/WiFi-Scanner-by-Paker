@@ -73,3 +73,14 @@ main[data-view=kanaly]{grid-template-columns:1fr}
 main[data-view=kanaly] #netCard,main[data-view=kanaly] #importCard,main[data-view=kanaly] #connCard,main[data-view=kanaly] #detail{display:none}
 main[data-view=kanaly] .side{overflow:visible}
 [hidden]{display:none!important}
+
+/* Motyw jasny (ciemny jest domyślną paletą; przełącznik: paker-theme.js) */
+:root[data-theme="light"]{--bg:#f1f4fa;--panel:#ffffff;--panel2:#eef2f9;--line:#d3dbea;--txt:#18202f;--mut:#58657f;--acc:#1f7ae0;--ok:#16a06a;--warn:#b97a0a;--bad:#d03a4f}
+:root[data-theme="light"] .btn.pri,:root[data-theme="light"] .tab.on,:root[data-theme="light"] .vtab.on{color:#fff}
+:root[data-theme="light"] tr.row{border-bottom-color:#e3e8f2}
+:root[data-theme="light"] tr.row.sel{background:#e3eefc}
+:root[data-theme="light"] .bars i{background:#c5cee0}
+:root[data-theme="light"] .tip{background:#fff;box-shadow:0 4px 16px #0003}
+:root[data-theme="light"] .tag.on{background:#dff5ea;color:#12805a;border-color:#9bd9bc}
+:root[data-theme="light"] .ld.best{background:#e3eefc;outline-color:#1f7ae055}
+:root[data-theme="light"] .bar2{background:#e1e7f2}
