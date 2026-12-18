@@ -1,4 +1,8 @@
 plugins { id 'com.android.application'; id 'org.jetbrains.kotlin.android' }
+def appVersion = System.getenv('APP_VERSION') ?: '1.1.12'
+def vp = appVersion.tokenize('.').collect { it.toInteger() }
+def appVersionCode = vp[0] * 10000 + (vp.size() > 1 ? vp[1] : 0) * 100 + (vp.size() > 2 ? vp[2] : 0)
+
 android {
     namespace 'io.github.jkusa87art.wifiscanner'
     compileSdk 34
@@ -6,8 +10,8 @@ android {
         applicationId 'io.github.jkusa87art.wifiscanner'
         minSdk 24
         targetSdk 34
-        versionCode 18
-        versionName '1.1.11'
+        versionCode appVersionCode
+        versionName appVersion
     }
     signingConfigs {
         // Wspólny klucz rodziny Paker (z sekretów GitHuba); bez niego – klucz testowy
