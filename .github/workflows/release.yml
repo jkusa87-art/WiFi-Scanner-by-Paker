@@ -52,6 +52,13 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
+      - name: Wersja z tagu
+        if: startsWith(github.ref, 'refs/tags/v') || inputs.tag != ''
+        working-directory: desktop
+        shell: bash
+        run: |
+          T="${{ inputs.tag || github.ref_name }}"
+          npm version "${T#v}" --no-git-tag-version --allow-same-version
       - name: Test parsers
         run: node tests/test.js
       - name: Build AppImage
@@ -70,6 +77,13 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
+      - name: Wersja z tagu
+        if: startsWith(github.ref, 'refs/tags/v') || inputs.tag != ''
+        working-directory: desktop
+        shell: bash
+        run: |
+          T="${{ inputs.tag || github.ref_name }}"
+          npm version "${T#v}" --no-git-tag-version --allow-same-version
       - name: Build app folder
         working-directory: desktop
         run: |
