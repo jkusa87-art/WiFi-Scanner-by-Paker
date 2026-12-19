@@ -6,51 +6,72 @@
   if (typeof module === 'object' && module.exports) module.exports = factory();
   else root.PakerWifi = factory();
 })(typeof self !== 'undefined' ? self : this, function () {
+  const validBssid = (v) => typeof v === "string" && /^(?:[0-9a-f]{2}:){5}[0-9a-f]{2}$/i.test(v);
+  const number = (v, min, max) => typeof v === "number" && Number.isFinite(v) && v >= min && v <= max ? v : null;
+  const text = (v, max = 256) => typeof v === "string" ? v.slice(0, max) : "";
   const pctToDbm = (p) => Math.round(p / 2 - 100);
   const dbmToPct = (d) => Math.max(0, Math.min(100, Math.round(2 * (d + 100))));
 
   function freqToChannel(f) {
     if (f === 2484) return 14;
-    if (f >= 2412 && f <= 2472) return (f - 2407) / 5;
-    if (f >= 5000 && f < 5950) return (f - 5000) / 5;
-    if (f >= 5955 && f <= 7115) return (f - 5950) / 5;
+    if (f === 5935) return 2;
+    if (!Number.isInteger(f) || (f !== 2484 && f < 2412)) return 0;
+    if (f >= 2412 && f <= 2472 && (f - 2407) % 5 === 0) return (f - 2407) / 5;
+    if (f >= 5005 && f <= 5895 && f % 5 === 0) return (f - 5000) / 5;
+    if (f >= 5955 && f <= 7115 && (f - 5950) % 5 === 0) return (f - 5950) / 5;
     return 0;
   }
   function channelToFreq(ch, band) {
-    if (band === '6 GHz') return 5950 + ch * 5;
+    if (band === '6 GHz') return ch === 2 ? 5935 : 5950 + ch * 5;
     if (ch === 14) return 2484;
     if (ch >= 1 && ch <= 13 && band !== '5 GHz') return 2407 + ch * 5;
     return 5000 + ch * 5;
   }
   function bandOf(freq) {
-    if (freq >= 5925) return '6 GHz';
-    if (freq >= 4900) return '5 GHz';
-    return '2.4 GHz';
+    if (freq === 5935 || freq >= 5955 && freq <= 7115) return '6 GHz';
+    if (freq >= 5005 && freq <= 5895) return '5 GHz';
+    if (freq >= 2412 && freq <= 2484) return '2.4 GHz';
+    return '';
   }
 
   /* ---------- ocena zabezpieczeń ---------- */
   function rateSecurity(raw) {
     const s = (raw || '').toUpperCase();
-    if (!s || s === '--' || /OPEN|OTWART|NONE|BRAK/.test(s) && !/WPA/.test(s))
-      return { label: 'Otwarta', level: 0 };
+    if (/OWE|ENHANCED OPEN/.test(s)) return { label: 'Enhanced Open (OWE)', level: 2 };
+    if (/WPA3|SAE/.test(s)) return { label: /WPA2|PSK/.test(s) ? 'WPA2/WPA3' : 'WPA3', level: 3 };
+    if (s === '--' || /OPEN|OTWART|NONE|BRAK/.test(s) && !/WPA|WEP|RSN/.test(s)) return { label: 'Otwarta', level: 0 };
+    if (!s) return { label: '—', level: 1 };
     if (/WEP/.test(s)) return { label: 'WEP', level: 0 };
-    if (/WPA3|SAE/.test(s)) return { label: /WPA2/.test(s) ? 'WPA2/WPA3' : 'WPA3', level: 3 };
     if (/WPA2|RSN/.test(s)) return { label: 'WPA2', level: /TKIP/.test(s) && !/CCMP|AES/.test(s) ? 1 : 2 };
     if (/WPA/.test(s)) return { label: 'WPA', level: 1 };
     return { label: raw, level: 1 };
   }
 
   function finish(n) {
-    if (!n.freq && n.channel) n.freq = channelToFreq(n.channel, n.band);
-    if (!n.channel && n.freq) n.channel = freqToChannel(n.freq);
-    if (!n.band) n.band = bandOf(n.freq || 0);
+    if (!validBssid(n.bssid)) return null;
+    n.bssid = n.bssid.toLowerCase();
+    n.ssid = text(n.ssid); n.radio = text(n.radio); n.standard = text(n.standard, 40); n.securityRaw = text(n.securityRaw);
+    n.channel = number(n.channel, 1, 233) || 0; if (!Number.isInteger(n.channel)) n.channel = 0;
+    n.freq = number(n.freq, 2400, 7115) || 0; if (!freqToChannel(n.freq)) n.freq = 0;
+    n.band = ['2.4 GHz', '5 GHz', '6 GHz'].includes(n.band) ? n.band : '';
+    if (n.freq) { n.band = bandOf(n.freq); n.channel = freqToChannel(n.freq); }
+    else if (n.channel) {
+      // Bez jawnego pasma kanały Wi-Fi 6E/7 mogą być niejednoznaczne.
+      if (!n.band && !/ax|be/i.test(n.radio)) n.band = n.channel <= 14 ? '2.4 GHz' : '5 GHz';
+      if (n.band) { const f = channelToFreq(n.channel, n.band); if (bandOf(f) === n.band && freqToChannel(f) === n.channel) n.freq = f; else { n.channel = 0; n.band = ''; } }
+    }
+    n.width = [20, 40, 80, 160, 320].includes(n.width) ? n.width : 0;
+    n.centerFreq = number(n.centerFreq, 2400, 7115) || 0;
+    n.rate = number(n.rate, 0, 100000) || 0;
+    n.dbm = number(n.dbm, -127, 0); n.percent = number(n.percent, 0, 100);
     if (n.dbm == null && n.percent != null) n.dbm = pctToDbm(n.percent);
-    if (n.percent == null && n.dbm != null) n.percent = dbmToPct(n.dbm);
+    if (n.dbm == null) return null;
+    if (n.percent == null) n.percent = dbmToPct(n.dbm);
     const sec = rateSecurity(n.securityRaw);
     n.security = sec.label;
     n.securityLevel = sec.level;
-    n.ssid = n.ssid || '(ukryta)';
-    n.hidden = n.ssid === '(ukryta)';
+    n.hidden = !n.ssid || n.hidden === true;
+    n.ssid = n.hidden ? '(ukryta)' : n.ssid;
     n.standard = n.standard || standardOf(n.radio, n.band);
     n.distance = estimateDistance(n.dbm, n.freq);
     return n;
@@ -85,28 +106,23 @@
   }
   function ouiReady() { return !!OUI && OUI.size > 0; }
   function vendorOf(bssid) {
-    if (!OUI) return '';
-    const hex = (bssid || '').replace(/[^0-9a-f]/gi, '').toUpperCase();
-    if (hex.length < 6) return '';
-    let v = OUI.get(hex.slice(0, 6));
-    if (!v) { // adres administrowany lokalnie (wirtualna sieć routera): wyzeruj bit lokalny
-      const first = parseInt(hex.slice(0, 2), 16);
-      if (first & 2) v = OUI.get(((first & ~2).toString(16).padStart(2, '0') + hex.slice(2, 6)).toUpperCase());
-    }
-    return v || '';
+    if (!OUI || !validBssid(bssid)) return '';
+    const hex = bssid.replace(/:/g, '').toUpperCase();
+    if (parseInt(hex.slice(0, 2), 16) & 3) return ''; // local/random or multicast: not an assigned OUI
+    return OUI.get(hex.slice(0, 6)) || '';
   }
-  const apKey = (bssid) => (bssid || '').toLowerCase().split(':').slice(1).join(':');
+  const apKey = (bssid) => validBssid(bssid) ? bssid.toLowerCase().split(':').slice(0, 5).join(':') : '';
 
   /* dopisuje producenta, grupę (ten sam router) i domysł nazwy ukrytej sieci */
   function annotate(nets) {
     const bySsid = new Map();
-    for (const n of nets) if (!n.hidden) { const k = apKey(n.bssid); if (!bySsid.has(k)) bySsid.set(k, n); }
+    for (const n of nets) if (!n.hidden) { const k = apKey(n.bssid); if (!bySsid.has(k)) bySsid.set(k, n); else if (bySsid.get(k)?.ssid !== n.ssid) bySsid.set(k, null); }
     for (const n of nets) {
       n.ap = apKey(n.bssid);
       const sib = bySsid.get(n.ap);
-      n.vendor = vendorOf(n.bssid) || (sib && sib !== n ? vendorOf(sib.bssid) : '');
+      n.vendor = vendorOf(n.bssid);
       n.ssidGuess = n.hidden && sib ? sib.ssid : '';
-      if (!n.standard && sib && sib !== n && sib.standard && sib.band === n.band) n.standard = sib.standard;
+
     }
     return nets;
   }
@@ -115,21 +131,21 @@
   function parseNetsh(text) {
     const out = [];
     let ssid = '', auth = '', enc = '', cur = null;
-    const push = () => { if (cur) { cur.securityRaw = (auth + ' ' + enc).trim(); out.push(finish(cur)); cur = null; } };
+    const push = () => { if (cur) { cur.securityRaw = (auth + ' ' + enc).trim(); const n = finish(cur); if (n) out.push(n); cur = null; } };
     for (const line of text.split(/\r?\n/)) {
       let m;
       if ((m = line.match(/^\s*SSID\s+\d+\s*:\s*(.*)$/i))) { push(); ssid = m[1].trim(); auth = enc = ''; continue; }
-      if ((m = line.match(/^\s*(?:Authentication|Uwierzytelnianie)\s*:\s*(.*)$/i))) { auth = m[1].trim(); continue; }
-      if ((m = line.match(/^\s*(?:Encryption|Szyfrowanie)\s*:\s*(.*)$/i))) { enc = m[1].trim(); continue; }
-      if ((m = line.match(/^\s*BSSID\s+\d+\s*:\s*([0-9a-f:]{17})/i))) { push(); cur = { ssid, bssid: m[1].toLowerCase() }; continue; }
+      if ((m = line.match(/^\s*(?:Authentication|Uwierzytelnianie|Authentification|Authentifizierung|Autenticación|Autenticazione|Autenticação)\s*:\s*(.*)$/i))) { auth = m[1].trim(); continue; }
+      if ((m = line.match(/^\s*(?:Encryption|Szyfrowanie|Chiffrement|Verschlüsselung|Cifrado|Crittografia|Criptografia)\s*:\s*(.*)$/i))) { enc = m[1].trim(); continue; }
+      if ((m = line.match(/^\s*BSSID\s+\d+\s*:\s*((?:[0-9a-f]{2}:){5}[0-9a-f]{2})\s*$/i))) { push(); cur = { ssid, bssid: m[1].toLowerCase() }; continue; }
       if (!cur) continue;
       if ((m = line.match(/^\s*[^:]+:\s*(\d{1,3})\s*%/))) cur.percent = +m[1];
-      else if ((m = line.match(/^\s*(?:Channel|Kanał|Kanal)\s*:\s*(\d+)/i))) cur.channel = +m[1];
-      else if ((m = line.match(/^\s*(?:Band|Pasmo)\s*:\s*([\d.,]+)\s*GHz/i))) cur.band = m[1].replace(',', '.') + ' GHz';
-      else if ((m = line.match(/^\s*(?:Radio type|Typ radia)\s*:\s*(.*)$/i))) cur.radio = m[1].trim();
+      else if ((m = line.match(/^\s*(?:Channel|Kanał|Kanal|Canal|Canale|Kanál)\s*:\s*(\d+)/i))) cur.channel = +m[1];
+      else if ((m = line.match(/^\s*(?:Band|Pasmo|Bande|Banda)\s*:\s*([\d.,]+)\s*GHz/i))) cur.band = m[1].replace(',', '.') + ' GHz';
+      else if ((m = line.match(/^\s*(?:Radio type|Typ radia|Type de radio|Funktyp|Tipo de radio)\s*:\s*(.*)$/i))) cur.radio = m[1].trim();
     }
     push();
-    return out;
+    return out.filter(Boolean);
   }
 
   /* ---------- Linux: nmcli -t -f SSID,BSSID,CHAN,FREQ,SIGNAL,SECURITY dev wifi list ---------- */
@@ -149,15 +165,15 @@
     for (const line of text.split(/\r?\n/)) {
       if (!line.trim()) continue;
       const [ssid, bssid, chan, freq, signal, security, active, bandwidth, rate] = splitNmcli(line);
-      if (!bssid || !/^[0-9a-f:]{17}$/i.test(bssid)) continue;
+      if (!validBssid(bssid)) continue;
       out.push(finish({
         ssid, bssid: bssid.toLowerCase(), channel: +chan || 0,
-        freq: parseInt(freq, 10) || 0, percent: +signal, securityRaw: security,
+        freq: parseInt(freq, 10) || 0, percent: /^\d{1,3}$/.test(signal || "") ? +signal : null, securityRaw: security === "" ? "--" : security,
         width: parseInt(bandwidth, 10) || 0, connected: /^(yes|tak|\*)$/i.test(active || ''),
         rate: parseInt(rate, 10) || 0,
       }));
     }
-    return out;
+    return out.filter(Boolean);
   }
 
   /* ---------- macOS: airport -s ---------- */
@@ -171,7 +187,7 @@
         band: +m[4] > 14 ? '5 GHz' : '2.4 GHz', securityRaw: m[5],
       }));
     }
-    return out;
+    return out.filter(Boolean);
   }
 
   /* ---------- aktualne połączenie: netsh wlan show interfaces (PL + EN) ---------- */
@@ -181,7 +197,7 @@
     if (!/^\s*(?:State|Stan)\s*:\s*(?:connected|po[łl][ąa]czono)/im.test(text)) return null;
     c.ssid = get(/^\s*SSID\s*:\s*(.*)$/im);
     c.bssid = get(/^\s*BSSID\s*:\s*([0-9a-f:]{17})/im).toLowerCase();
-    c.radio = get(/^\s*(?:Radio type|Typ radia)\s*:\s*(.*)$/im);
+    c.radio = get(/^\s*(?:Radio type|Typ radia|Type de radio|Funktyp|Tipo de radio)\s*:\s*(.*)$/im);
     c.channel = +get(/^\s*(?:Channel|Kana[łl])\s*:\s*(\d+)/im) || 0;
     c.rate = Math.round(+get(/^\s*(?:Receive rate|Szybko[śs][ćc] odbioru)[^:]*:\s*([\d.,]+)/im).replace(',', '.')) || 0;
     c.percent = +get(/^\s*(?:Signal|Sygna[łl])\s*:\s*(\d+)\s*%/im) || null;
@@ -197,9 +213,9 @@
     for (const n of nets) n.connected = !!n.connected;
     if (!conn) return nets;
     let hit = conn.bssid ? nets.find((n) => n.bssid === conn.bssid) : null;
-    if (!hit && conn.ssid) {
+    if (!hit && !conn.bssid && conn.ssid) {
       const cand = nets.filter((n) => n.ssid === conn.ssid && (!conn.channel || n.channel === conn.channel));
-      hit = cand.sort((a, b) => b.dbm - a.dbm)[0];
+      if (cand.length === 1) hit = cand[0];
     }
     if (hit) { hit.connected = true; if (conn.rate && !hit.rate) hit.rate = conn.rate; }
     return nets;
@@ -207,17 +223,18 @@
 
   /* ---------- automatyczne rozpoznanie wklejonego tekstu / JSON ---------- */
   function parseAny(text) {
+    if (typeof text !== "string" || text.length > 4 * 1024 * 1024) return [];
     const t = text.trim();
     if (!t) return [];
     if (t[0] === '[' || t[0] === '{') {
       try {
         const j = JSON.parse(t);
-        const arr = Array.isArray(j) ? j : j.networks || [];
-        return arr.map((n) => finish({
-          ssid: n.ssid, bssid: (n.bssid || '').toLowerCase(), dbm: n.dbm, percent: n.percent,
+        const arr = Array.isArray(j) ? j : Array.isArray(j?.networks) ? j.networks : [];
+        return arr.slice(0, 4096).filter(n => n && typeof n === 'object').map((n) => finish({
+          ssid: n.ssid, bssid: n.bssid, dbm: n.dbm, percent: n.percent, hidden: n.hidden === true,
           channel: n.channel, freq: n.freq, band: n.band, radio: n.radio, width: n.width, standard: n.standard, connected: !!n.connected,
-          securityRaw: n.securityRaw || n.security,
-        }));
+          securityRaw: n.securityRaw || n.security, centerFreq: n.centerFreq, rate: n.rate,
+        })).filter(Boolean);
       } catch (e) { /* spadamy do trybu tekstowego */ }
     }
     if (/^\s*SSID\s+\d+\s*:/im.test(t)) return parseNetsh(t);
@@ -243,9 +260,9 @@
     return res;
   }
   /* numer bloku kanałów 20 MHz, w który wchodzi kanał przy danej szerokości (5/6 GHz) */
-  function blockOf(ch, width) {
+  function blockOf(ch, width, band) {
     const step = Math.max(1, (width || 20) / 20) * 4;
-    const base = ch >= 149 ? 149 : ch >= 100 ? 100 : ch >= 36 && ch < 100 ? 36 : 1;
+    const base = band === "6 GHz" ? 1 : ch >= 149 ? 149 : ch >= 100 ? 100 : ch >= 36 && ch < 100 ? 36 : 1;
     return base + Math.floor((ch - base) / step) * step;
   }
   /* Obciążenie każdego kanału: 0–100 % i ocena. To szacunek z mocy i liczby nakładających się sieci. */
@@ -264,7 +281,9 @@
         const wide = (n.width || 20) / 20;
         let ov;
         if (band === '2.4 GHz') { const d = Math.abs(ch - n.channel); ov = d >= 4 + (wide > 1 ? 2 : 0) ? 0 : 1 - d / (5 + (wide > 1 ? 2 : 0)); }
-        else ov = blockOf(ch, n.width) === blockOf(n.channel, n.width) ? 1 : 0;
+        else if (n.centerFreq && n.width) ov = Math.abs(channelToFreq(ch, band) - n.centerFreq) < n.width / 2 ? 1 : 0;
+        else if (band === '6 GHz' && n.width === 320) ov = Math.abs(ch - n.channel) < 64 ? 1 : 0; // 320 MHz has two possible channelizations
+        else ov = blockOf(ch, n.width, band) === blockOf(n.channel, n.width, band) ? 1 : 0;
         if (ov > 0 && pressure > 0) { sum += ov * pressure; count++; }
       }
       const load = Math.round(100 * (1 - Math.exp(-sum / 1.2)));
@@ -273,9 +292,11 @@
     return res;
   }
   function bestChannel(nets, band) {
+    if (!nets.some(n => n.band === band && n.channel)) return null;
     let cand = channelLoads(nets, band);
     if (band === '2.4 GHz') cand = cand.filter((x) => [1, 6, 11].includes(x.channel));
-    if (band === '5 GHz') { const nd = cand.filter((x) => [36, 40, 44, 48, 149, 153, 157, 161].includes(x.channel)); if (nd.length) cand = nd; }
+    if (band === '5 GHz') cand = cand.filter(x => [36, 40, 44, 48].includes(x.channel));
+    if (band === '6 GHz') cand = cand.filter(x => nets.some(n => n.band === band && n.channel === x.channel));
     if (!cand.length) return null;
     cand.sort((a, b) => a.load - b.load || a.networks - b.networks || a.channel - b.channel);
     return cand[0].channel;
@@ -284,7 +305,7 @@
 
   function toCSV(nets) {
     const head = ['SSID', 'BSSID', 'Producent', 'dBm', 'Sygnał %', 'Kanał', 'Szerokość MHz', 'Pasmo', 'Zabezpieczenia', 'Standard', 'Odległość m (szac.)'];
-    const esc = (v) => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
+    const esc = (v) => { let s = String(v == null ? '' : v); if (typeof v === 'string' && (/^[\s\uFEFF]*[=+\-@]|^[\t\r\n]/.test(s))) s = "'" + s; return '"' + s.replace(/"/g, '""') + '"'; };
     return [head.map(esc).join(',')].concat(
       nets.map((n) => [n.ssid, n.bssid, n.vendor, n.dbm, n.percent, n.channel, n.width, n.band, n.security, n.standard || n.radio, n.distance].map(esc).join(','))
     ).join('\n');

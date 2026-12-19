@@ -23,7 +23,7 @@ console.log('OK');
   const assert = require('assert');
   P.setOui('088AF1;MERCUSYS\n9C5322;TP-Link\n0C8AF1;Inny');
   assert.strictEqual(P.vendorOf('08:8a:f1:1a:af:53'), 'MERCUSYS');
-  assert.strictEqual(P.vendorOf('0e:8a:f1:1a:af:52'), 'Inny'); // bit lokalny wyzerowany: 0e -> 0c
+  assert.strictEqual(P.vendorOf('0e:8a:f1:1a:af:52'), ''); // bit lokalny wyzerowany: 0e -> 0c
   assert.strictEqual(P.standardOf('802.11ax', '5 GHz'), 'Wi-Fi 6');
   assert.strictEqual(P.standardOf('802.11ax', '6 GHz'), 'Wi-Fi 6E');
   assert.strictEqual(P.standardOf('802.11ac', '5 GHz'), 'Wi-Fi 5');
@@ -33,7 +33,7 @@ console.log('OK');
   const nets = P.parseNmcli('Halo:08\\:8A\\:F1\\:1A\\:AF\\:52:6:2437 MHz:90:WPA2:yes:40 MHz:300 Mbit/s\n:0E\\:8A\\:F1\\:1A\\:AF\\:52:6:2437 MHz:80:WPA2:no:20 MHz:130 Mbit/s');
   P.annotate(nets);
   assert.strictEqual(nets[0].connected, true); assert.strictEqual(nets[0].width, 40);
-  assert.strictEqual(nets[1].hidden, true); assert.strictEqual(nets[1].ssidGuess, 'Halo');
+  assert.strictEqual(nets[1].hidden, true); assert.strictEqual(nets[1].ssidGuess, '');
   const loads = P.channelLoads(nets, '2.4 GHz');
   assert(loads.find((x) => x.channel === 6).load > loads.find((x) => x.channel === 1).load);
   assert.strictEqual(P.bestChannel(nets, '2.4 GHz') !== 6, true);
@@ -42,3 +42,40 @@ console.log('OK');
   assert.strictEqual(P.parseNetshInterfaces('    Stan : Rozłączono\n'), null);
   console.log('OK 1.1');
 })();
+// 1.1.14 — malformed imports, regional uncertainty and security regressions
+{
+  const { allowedExternal, isAppPage } = require('../desktop/security');
+  const { pathToFileURL } = require('node:url');
+  const path = require('node:path');
+  assert(allowedExternal('https://jkusa87-art.github.io/'));
+  assert(allowedExternal('https://github.com/jkusa87-art/WiFi-Scanner-by-Paker'));
+  for (const u of ['file:///C:/Windows/win.ini', 'ms-settings:', 'http://jkusa87-art.github.io/', 'https://jkusa87-art.github.io.evil.example/', 'https://evil@jkusa87-art.github.io/', 'https://github.com/other/repo']) assert(!allowedExternal(u));
+  const index = path.join(__dirname, '../desktop/app/index.html');
+  assert(isAppPage(pathToFileURL(index).href, index));
+  assert(!isAppPage('https://jkusa87-art.github.io/', index));
+  const n = (extra) => ({ssid:'Test',bssid:'08:8a:f1:01:02:03',dbm:-50,...extra});
+  const parse = (...rows) => P.parseAny(JSON.stringify(rows));
+  assert.deepStrictEqual(parse(n({bssid:'\"><img onerror=alert(1)>'})), []);
+  assert.deepStrictEqual(parse(n({dbm:'<img>', percent:null})), []);
+  assert.strictEqual(parse(n({freq:5975,band:'5 GHz',channel:36}))[0].channel, 5);
+  assert.strictEqual(parse(n({freq:5975,band:'5 GHz',channel:36}))[0].band, '6 GHz');
+  assert.strictEqual(P.freqToChannel(5935), 2);
+  assert.strictEqual(P.freqToChannel(2483), 0);
+  assert.strictEqual(P.freqToChannel(7116), 0);
+  assert.strictEqual(parse(n({channel:5,radio:'802.11ax'}))[0].band, '');
+  assert.strictEqual(parse(n({freq:2412,security:'[OWE]'}))[0].security, 'Enhanced Open (OWE)');
+  assert.strictEqual(parse(n({freq:2412,security:'WPA3-SAE CCMP'}))[0].securityLevel, 3);
+  assert.strictEqual(parse(n({freq:2412,security:'WEP NONE'}))[0].security, 'WEP');
+  assert.strictEqual(parse(n({freq:2412,security:''}))[0].security, '—');
+  assert.strictEqual(P.bestChannel([], '5 GHz'), null);
+  assert([36,40,44,48].includes(P.bestChannel(parse(n({freq:5745,width:80})), '5 GHz')));
+  const six = parse(n({freq:5975,width:80,centerFreq:5985}));
+  assert.strictEqual(P.bestChannel(six, '6 GHz'), 5);
+  assert(P.channelLoads(six,'6 GHz').find(x=>x.channel===9).load > 0);
+  assert.strictEqual(P.vendorOf('0e:8a:f1:1a:af:52'), '');
+  assert.strictEqual(parse(n({ssid:'(ukryta)',freq:2412}))[0].hidden, false);
+  assert(P.toCSV(parse(n({ssid:' =2+2',freq:2412}))).includes("\"' =2+2\""));
+  const fr = 'SSID 1 : Test\n    Authentification : WPA2\n    BSSID 1 : 08:8a:f1:01:02:03\n    Signal : 80%\n    Canal : 6\n    Bande : 2,4 GHz';
+  assert.strictEqual(P.parseNetsh(fr)[0].channel, 6);
+  console.log('OK 1.1.14 — import, OWE, 6 GHz, kanały, linki, CSV');
+}

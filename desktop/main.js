@@ -1,17 +1,32 @@
-const { app, BrowserWindow, ipcMain, Menu, shell } = require('electron');
+const { app, BrowserWindow, ipcMain, Menu, shell, session } = require('electron');
 const path = require('path');
 const { scan } = require('./scanner');
-
+const { isAppPage, allowedExternal } = require('./security');
+const index = path.join(__dirname, 'app', 'index.html');
+let win;
 function createWindow() {
-  const win = new BrowserWindow({
+  win = new BrowserWindow({
     width: 1180, height: 760, minWidth: 760, minHeight: 520, backgroundColor: '#0f1420',
     title: 'WiFi Scanner by Paker', icon: path.join(__dirname, 'icon.png'),
-    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true },
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true, webSecurity: true },
   });
-  win.loadFile(path.join(__dirname, 'app', 'index.html'));
-  win.webContents.setWindowOpenHandler(({ url }) => { shell.openExternal(url); return { action: 'deny' }; });
+  const wc = win.webContents;
+  wc.on('will-navigate', (event, url) => { if (!isAppPage(url, index)) event.preventDefault(); });
+  wc.on('will-redirect', (event, url) => { if (!isAppPage(url, index)) event.preventDefault(); });
+  wc.setWindowOpenHandler(({ url }) => {
+    if (allowedExternal(url)) void shell.openExternal(url).catch(() => {});
+    return { action: 'deny' };
+  });
+  win.loadFile(index);
 }
 Menu.setApplicationMenu(null);
-ipcMain.handle('scan', () => scan());
-app.whenReady().then(createWindow);
+ipcMain.handle('scan', (event) => {
+  if (!win || win.isDestroyed() || event.sender !== win.webContents || event.senderFrame !== win.webContents.mainFrame || !isAppPage(event.senderFrame.url, index)) throw new Error('Untrusted scan origin');
+  return scan();
+});
+app.whenReady().then(() => {
+  session.defaultSession.setPermissionRequestHandler((_wc, _permission, callback) => callback(false));
+  session.defaultSession.setPermissionCheckHandler(() => false);
+  createWindow();
+});
 app.on('window-all-closed', () => app.quit());
