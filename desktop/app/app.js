@@ -3,7 +3,7 @@
   const W = window.PakerWifi;
   const desktop = !!window.paker;
   const $ = (s) => document.querySelector(s);
-  const state = { nets: [], sel: null, sort: { k: 'dbm', d: -1 }, hist: {}, timer: null, finder: false, audio: null, busy: false };
+  const state = { nets: [], sel: null, sort: { k: 'dbm', d: -1 }, hist: Object.create(null), timer: null, finder: false, audio: null, busy: false };
 
   /* ---------- układ ---------- */
   $('#app').innerHTML = `
@@ -14,8 +14,8 @@
   </header>
   <div class="bar">
     ${desktop ? `<button class="btn pri" id="scan">Skanuj</button>
-    <select id="auto"><option value="0">Auto: wyłączone</option><option value="3000">Auto: co 3 s</option><option value="5000" selected>Auto: co 5 s</option><option value="15000">Auto: co 15 s</option></select><button class="btn" id="pause" title="Zatrzymaj automatyczne skanowanie (wykres przestaje się zmieniać)">Pauza</button>`
-    : `<button class="btn pri" id="import">Wczytaj wynik skanowania</button><input type="file" id="file" accept=".json,.txt,.csv" hidden>`}
+    <select id="auto"><option value="0">Auto: wyłączone</option><option value="3000">Auto: co 3 s</option><option value="5000">Auto: co 5 s</option><option value="15000" selected>Auto: co 15 s</option></select><button class="btn" id="pause" title="Zatrzymaj automatyczne skanowanie (wykres przestaje się zmieniać)">Pauza</button>`
+    : `<button class="btn pri" id="import">Wczytaj wynik skanowania</button><input type="file" id="file" accept=".json,.txt" hidden>`}
     <input type="search" id="q" placeholder="Szukaj sieci…">
     <select id="band"><option value="">Wszystkie pasma</option><option>2.4 GHz</option><option>5 GHz</option><option>6 GHz</option></select>
     <button class="btn" id="finder">Szukaj routera</button>
@@ -52,7 +52,7 @@
   };
   const cv = (n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim() || '#8b97b3';
   const PAL=['#3b9eff','#34c98b','#f5b53d','#f0586b','#b583ff','#4fd1d9','#ff8f5a','#9ad94a','#ff6fb5','#c9b27a'];
-  const netColor=(n)=>{ const i=state.nets.map((x)=>x.bssid).sort().indexOf(n.bssid); return PAL[(i<0?0:i)%PAL.length]; };
+  const netColor=(n)=>{ let h=0; for (const c of n.bssid) h=(h*31+c.charCodeAt(0))>>>0; return PAL[h%PAL.length]; };
   const colorOf = (dbm) => (dbm >= -67 ? '#34c98b' : dbm >= -78 ? '#f5b53d' : '#f0586b');
   const showErr = (m) => { const e = $('#err'); e.hidden = !m; e.textContent = m || ''; };
   function download(name, text, type) {
@@ -63,6 +63,7 @@
 
   /* ---------- dane ---------- */
   function setNets(nets, conn) {
+    nets = [...new Map(nets.slice(0, 4096).map(n => [n.bssid, n])).values()];
     W.markConnected(nets, conn); W.annotate(nets);
     state.nets = nets; state.conn = conn || null;
     const t = Date.now();
@@ -70,6 +71,8 @@
       const h = (state.hist[n.bssid] = state.hist[n.bssid] || []);
       h.push({ t, dbm: n.dbm }); if (h.length > 120) h.shift();
     }
+    for (const k of Object.keys(state.hist)) if (t - state.hist[k].at(-1).t > 15 * 60 * 1000) delete state.hist[k];
+    const keys = Object.keys(state.hist); if (keys.length > 4096) for (const k of keys.slice(0, keys.length - 4096)) delete state.hist[k];
     if (state.sel && !nets.find((n) => n.bssid === state.sel)) state.sel = null;
     render();
   }
@@ -134,8 +137,9 @@
       if (!state.nets.some((n) => n.band === band)) continue;
       const best = W.bestChannel(state.nets, band);
       const cnt = state.nets.filter((n) => n.band === band).length;
-      if (best) parts.push(`<div class="rec"><b>${best}</b><div>Najlepszy kanał w paśmie ${band}<br><span style="color:var(--mut)">${cnt} sieci w paśmie${band === '2.4 GHz' ? ' · brane pod uwagę kanały 1, 6, 11' : band === '5 GHz' ? ' · pomijam kanały DFS (52–144)' : ''}</span></div></div>`);
+      if (best) parts.push(`<div class="rec"><b>${best}</b><div>Najlepszy kanał w paśmie ${band}<br><span style="color:var(--mut)">${cnt} sieci w paśmie${band === '2.4 GHz' ? ' · brane pod uwagę kanały 1, 6, 11' : band === '5 GHz' ? ' · tylko 36–48' : ''}</span></div></div>`);
     }
+    if (parts.length) parts.push(`<div class="note">20 MHz · ${esc("Sprawdź dozwolone kanały w routerze / Check allowed channels on your router")}</div>`);
     const weak = state.nets.filter((n) => n.securityLevel === 0);
     if (weak.length) parts.push(`<div class="note" style="padding:6px 0 0;color:var(--warn)">Uwaga: ${weak.length} sieci bez ochrony lub z WEP — nie łącz się z nimi bez VPN.</div>`);
     el.innerHTML = parts.join('<div style="height:10px"></div>') || '<div class="empty" style="padding:10px">Brak danych.</div>';
@@ -282,7 +286,7 @@
   $('#q').addEventListener('input', render); $('#band').addEventListener('change', render);
   $('#finder').addEventListener('click', () => {
     state.finder = !state.finder; $('#finder').classList.toggle('pri', state.finder);
-    if (state.finder && !state.sel && state.nets.length) state.sel = visible()[0].bssid;
+    if (state.finder && !state.sel && state.nets.length) state.sel = visible()[0]?.bssid || state.nets[0].bssid;
     if (desktop && state.finder && +$('#auto').value === 0) { $('#auto').value = '3000'; schedule(); }
     render();
   });
@@ -296,7 +300,7 @@
     if (state.busy) return; state.busy = true; $('#status').textContent = 'Skanowanie…'; showErr('');
     try {
       const r = await window.paker.scan();
-      if (r.error) showErr(r.error); else { setNets(r.networks, r.connection); $('#status').textContent = 'Ostatni skan: ' + new Date().toLocaleTimeString(window.PakerI18n && window.PakerI18n.lang !== 'pl' ? window.PakerI18n.lang : 'pl-PL'); }
+      if (r.error) showErr(r.error); else { if (!r.cached) setNets(r.networks, r.connection); $('#status').textContent = 'Ostatni skan: ' + new Date(r.measuredAt || Date.now()).toLocaleTimeString(window.PakerI18n && window.PakerI18n.lang !== 'pl' ? window.PakerI18n.lang : 'pl-PL'); }
     } catch (e) { showErr(String(e)); }
     state.busy = false; if (!$('#status').textContent.startsWith('Ostatni')) $('#status').textContent = '';
   }
@@ -317,7 +321,7 @@
 
     };
     $('#import').addEventListener('click', () => $('#file').click());
-    $('#file').addEventListener('change', async (e) => { const f = e.target.files[0]; if (f) load(await f.text()); e.target.value = ''; });
+    $('#file').addEventListener('change', async (e) => { const f = e.target.files[0]; if (f && f.size <= 4 * 1024 * 1024) load(await f.text()); else if (f) showErr("Plik przekracza 4 MiB / File exceeds 4 MiB"); e.target.value = ''; });
     $('#parse').addEventListener('click', () => load($('#paste').value));
     const c = navigator.connection || {};
     const rows = [['Połączenie', navigator.onLine ? 'online' : 'offline'], ['Typ', c.type || c.effectiveType || 'brak danych w tej przeglądarce'],

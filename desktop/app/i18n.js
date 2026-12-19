@@ -30,7 +30,7 @@
     var r = exact[s]; if (r) return r[idx];
     for (var i = 0; i < pats.length; i++) {
       var m = pats[i].re.exec(s); if (!m) continue;
-      var args = []; for (var k = 0; k < pats[i].order.length; k++) args[pats[i].order[k]] = m[k + 1];
+      var args = []; for (var k = 0; k < pats[i].order.length; k++) { var sub = exact[m[k + 1]]; args[pats[i].order[k]] = sub ? sub[idx] : m[k + 1]; }
       return fill(pats[i].row[idx], args);
     }
     return null;
@@ -41,7 +41,7 @@
     if (n.nodeType === 3) {
       var p = n.parentNode; if (p && (p.nodeName === 'SCRIPT' || p.nodeName === 'STYLE' || p.nodeName === 'TEXTAREA')) return;
       var v = n.nodeValue, m = /^(\s*)([\s\S]*?)(\s*)$/.exec(v); if (!m[2]) return;
-      var t = tr(m[2]); if (t != null && t !== m[2]) n.nodeValue = m[1] + t + m[3];
+      var t = tr(m[2].replace(/\s+/g, ' ')); if (t != null && t !== m[2]) n.nodeValue = m[1] + t + m[3];
     } else if (n.nodeType === 1) {
       if (n.nodeName === 'SCRIPT' || n.nodeName === 'STYLE' || n.hasAttribute('data-notr')) return;
       for (var i = 0; i < ATTRS.length; i++) { var a = n.getAttribute(ATTRS[i]); if (a) { var ta = tr(a); if (ta != null && ta !== a) n.setAttribute(ATTRS[i], ta); } }
@@ -53,6 +53,7 @@
   function start() {
     document.documentElement.lang = lang;
     run(document.body);
+    var tt = tr(document.title); if (tt) document.title = tt;
     if (idx > 0) {
       obs = new MutationObserver(function (list) {
         if (busy) return; busy = true;

@@ -17,6 +17,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.provider.Settings
 import android.view.Gravity
 import android.view.View
@@ -39,7 +40,7 @@ class MainActivity : Activity() {
         val ssid: String, val bssid: String, val dbm: Int, val freq: Int, val channel: Int,
         val band: String, val security: String, val secLevel: Int, val width: Int, val std: String,
         val hidden: Boolean = false, val ap: String = "", val vendor: String = "", val guess: String = "",
-        val distance: Int = 0, val connected: Boolean = false, val rate: Int = 0,
+        val distance: Int = 0, val connected: Boolean = false, val rate: Int = 0, val centerFreq: Int = 0,
     )
 
     /** Obciążenie kanału: 0–100 % (szacunek z mocy i liczby nakładających się sieci). */
@@ -66,6 +67,9 @@ class MainActivity : Activity() {
     private var finder = false
     private var tone: ToneGenerator? = null
     private var receiverOn = false
+    private var lastRequest = -31000L
+    private var pendingScan = false
+    private var resumed = false
 
     private lateinit var list: ListView
     private lateinit var adapter: NetAdapter
@@ -96,14 +100,18 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        resumed = true
         if (!receiverOn) {
-            registerReceiver(scanReceiver, IntentFilter(WifiManager.SCAN_RESULTS_AVAILABLE_ACTION))
+            if (Build.VERSION.SDK_INT >= 33) registerReceiver(scanReceiver, IntentFilter(WifiManager.SCAN_RESULTS_AVAILABLE_ACTION), Context.RECEIVER_NOT_EXPORTED)
+            else registerReceiver(scanReceiver, IntentFilter(WifiManager.SCAN_RESULTS_AVAILABLE_ACTION))
             receiverOn = true
         }
         if (hasPermission()) startLoop()
     }
 
     override fun onPause() {
+        resumed = false
+        pendingScan = false
         super.onPause()
         ui.removeCallbacksAndMessages(null)
         if (receiverOn) { unregisterReceiver(scanReceiver); receiverOn = false }
@@ -119,15 +127,15 @@ class MainActivity : Activity() {
 
     private fun ensurePermissions() {
         if (hasPermission()) return
-        val p = mutableListOf(Manifest.permission.ACCESS_FINE_LOCATION)
+        val p = mutableListOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
         if (Build.VERSION.SDK_INT >= 33) p += Manifest.permission.NEARBY_WIFI_DEVICES
         requestPermissions(p.toTypedArray(), 1)
     }
 
     override fun onRequestPermissionsResult(code: Int, perms: Array<out String>, res: IntArray) {
         super.onRequestPermissionsResult(code, perms, res)
-        if (hasPermission()) startLoop()
-        else status.text = "Bez zgody na lokalizację Android nie pozwala skanować Wi-Fi."
+        if (hasPermission() && resumed) startLoop()
+        else if (!hasPermission()) status.text = "Bez zgody na lokalizację Android nie pozwala skanować Wi-Fi."
     }
 
     private fun locationEnabled(): Boolean {
@@ -138,18 +146,22 @@ class MainActivity : Activity() {
 
     // ---------------------------------------------------------------- skanowanie
     private val scanReceiver = object : BroadcastReceiver() {
-        override fun onReceive(c: Context?, i: Intent?) = readResults()
+        override fun onReceive(c: Context?, i: Intent?) {
+            if (!resumed || (!pendingScan && paused)) return
+            pendingScan = false
+            readResults(i?.getBooleanExtra(WifiManager.EXTRA_RESULTS_UPDATED, false) == true)
+        }
     }
 
     private val loop = object : Runnable {
         override fun run() {
             if (!paused) doScan()
-            ui.postDelayed(this, if (finder) 3000 else 6000)
+            ui.postDelayed(this, 31000)
         }
     }
 
     private fun startLoop() {
-        ui.removeCallbacks(loop); ui.post(loop)
+        if (resumed) { ui.removeCallbacks(loop); ui.post(loop) }
     }
 
     @Suppress("DEPRECATION")
@@ -159,15 +171,18 @@ class MainActivity : Activity() {
             status.text = "Włącz Lokalizację w ustawieniach telefonu — Android jej wymaga do skanowania."
             return
         }
-        val started = try { wifi.startScan() } catch (e: SecurityException) { false }
-        if (!started) status.text = "Android ogranicza częstotliwość skanów — pokazuję ostatnie wyniki."
-        readResults()
+        if (!hasPermission()) { status.text = "Brak zgody na dokładną lokalizację."; return }
+        val now = SystemClock.elapsedRealtime()
+        if (now - lastRequest < 31000L) { readResults(false); return }
+        lastRequest = now
+        pendingScan = try { wifi.startScan() } catch (e: SecurityException) { false }
+        if (pendingScan) status.text = "Skanowanie… / Scanning…"
+        else readResults(false)
     }
 
     @Suppress("DEPRECATION")
-    private fun readResults() {
-        val raw: List<ScanResult> = try { wifi.scanResults } catch (e: SecurityException) { emptyList() }
-        if (raw.isEmpty()) return
+    private fun readResults(fresh: Boolean) {
+        val raw: List<ScanResult> = try { wifi.scanResults } catch (e: SecurityException) { status.text = "Brak uprawnień / Permission denied"; return }
         rawNets = raw
         try {
             val ci = wifi.connectionInfo
@@ -175,24 +190,26 @@ class MainActivity : Activity() {
             if (ci != null && b != null && b != "02:00:00:00:00:00") { connBssid = b.lowercase(); connRate = ci.linkSpeed } else connBssid = null
         } catch (e: Exception) { connBssid = null }
         rebuild()
-        status.text = "Sieci: ${nets.size} · ${java.text.SimpleDateFormat("HH:mm:ss").format(java.util.Date())}"
+        val newest = raw.maxOfOrNull { it.timestamp } ?: 0L
+        val age = if (newest > 0) ((SystemClock.elapsedRealtimeNanos() / 1000 - newest) / 1000000).coerceAtLeast(0) else null
+        if (age != null) status.text = "Sieci: ${nets.size} · ${if (fresh) "nowe" else "z pamięci"} · ${age}s"
+        else status.text = "Sieci: ${nets.size} · ${if (fresh) "nowe" else "z pamięci"}"
         refresh()
     }
 
     /** Przelicza listę z ostatnich wyników (też po załadowaniu tabeli producentów). */
     private fun rebuild() {
-        val base = rawNets.map { toNet(it) }
-        val visible = HashMap<String, Net>()
-        for (n in base) if (!n.hidden && !visible.containsKey(n.ap)) visible[n.ap] = n
+        val base = rawNets.filter { it.BSSID?.matches(Regex("(?i)([0-9a-f]{2}:){5}[0-9a-f]{2}")) == true }.map { toNet(it) }.distinctBy { it.bssid }
+        val visible = base.filter { !it.hidden }.groupBy { it.ap }.mapValues { (_, rows) -> rows.firstOrNull()?.takeIf { rows.map { r -> r.ssid }.distinct().size == 1 } }
         nets = base.map { n ->
             val sib = visible[n.ap]?.takeIf { it !== n }
             val own = vendorOf(n.bssid)
-            val v = if (own.isNotEmpty()) own else if (sib != null) vendorOf(sib.bssid) else ""
+            val v = own
             val isConn = n.bssid == connBssid
             n.copy(
                 vendor = v, guess = if (n.hidden && sib != null) sib.ssid else "", connected = isConn,
                 rate = if (isConn) connRate else 0,
-                std = if (n.std.isEmpty() && sib != null && sib.band == n.band) sib.std else n.std,
+                std = n.std,
             )
         }.sortedByDescending { it.dbm }
         if (selected != null && nets.none { it.bssid == selected }) selected = null
@@ -215,14 +232,9 @@ class MainActivity : Activity() {
     private fun vendorOf(bssid: String): String {
         val hex = bssid.replace(":", "").uppercase()
         if (hex.length < 6) return ""
-        val direct = oui[hex.substring(0, 6)]
-        if (direct != null) return direct
         val first = hex.substring(0, 2).toIntOrNull(16) ?: return ""
-        if ((first and 2) != 0) { // adres administrowany lokalnie (wirtualna sieć routera): wyzeruj bit lokalny
-            val alt = String.format("%02X", first and 2.inv()) + hex.substring(2, 6)
-            return oui[alt] ?: ""
-        }
-        return ""
+        if ((first and 3) != 0) return ""
+        return oui[hex.substring(0, 6)] ?: ""
     }
 
     /** Przybliżona odległość (swobodna propagacja) — tylko szacunek, ściany tłumią sygnał. */
@@ -235,9 +247,10 @@ class MainActivity : Activity() {
     // ---------------------------------------------------------------- model
     private fun channelOf(f: Int): Int = when {
         f == 2484 -> 14
-        f in 2412..2472 -> (f - 2407) / 5
-        f in 5000..5924 -> (f - 5000) / 5
-        f in 5925..7115 -> (f - 5950) / 5
+        f == 5935 -> 2
+        f in 2412..2472 && (f - 2407) % 5 == 0 -> (f - 2407) / 5
+        f in 5005..5895 && f % 5 == 0 -> (f - 5000) / 5
+        f in 5955..7115 && (f - 5950) % 5 == 0 -> (f - 5950) / 5
         else -> 0
     }
 
@@ -245,14 +258,14 @@ class MainActivity : Activity() {
         val cap = r.capabilities.uppercase()
         val (sec, lvl) = when {
             cap.contains("WEP") -> "WEP" to 0
-            cap.contains("SAE") -> (if (cap.contains("RSN") || cap.contains("WPA2")) "WPA2/WPA3" else "WPA3") to 3
-            cap.contains("OWE") -> "Enhanced Open" to 2
+            cap.contains("SAE") -> (if (cap.contains("PSK") || cap.contains("WPA2")) "WPA2/WPA3" else "WPA3") to 3
+            cap.contains("OWE") -> "Enhanced Open (OWE)" to 2
             cap.contains("RSN") || cap.contains("WPA2") -> "WPA2" to (if (cap.contains("TKIP") && !cap.contains("CCMP")) 1 else 2)
             cap.contains("WPA") -> "WPA" to 1
             else -> "Otwarta" to 0
         }
-        val width = when (r.channelWidth) { 0 -> 20; 1 -> 40; 2 -> 80; 3 -> 160; 4 -> 160; else -> 20 }
-        val band = when { r.frequency >= 5925 -> "6 GHz"; r.frequency >= 4900 -> "5 GHz"; else -> "2.4 GHz" }
+        val width = when (r.channelWidth) { 0 -> 20; 1 -> 40; 2 -> 80; 3 -> 160; 4 -> 80; 5 -> 320; else -> 0 }
+        val band = when { r.frequency == 5935 || r.frequency in 5955..7115 -> "6 GHz"; r.frequency in 5005..5895 -> "5 GHz"; r.frequency in 2412..2484 -> "2.4 GHz"; else -> "" }
         val std = if (Build.VERSION.SDK_INT >= 30) when (r.wifiStandard) {
             4 -> "Wi-Fi 4"; 5 -> "Wi-Fi 5"; 6 -> if (band == "6 GHz") "Wi-Fi 6E" else "Wi-Fi 6"
             7 -> "802.11ad"; 8 -> "Wi-Fi 7"; 1 -> "802.11a/b/g"; else -> ""
@@ -262,16 +275,16 @@ class MainActivity : Activity() {
         val bssid = r.BSSID.lowercase()
         return Net(
             if (hidden) "(ukryta)" else rawName, bssid, r.level, r.frequency, channelOf(r.frequency), band, sec, lvl, width, std,
-            hidden = hidden, ap = bssid.split(":").drop(1).joinToString(":"), distance = distanceOf(r.level, r.frequency),
+            hidden = hidden, ap = bssid.split(":").take(5).joinToString(":"), distance = distanceOf(r.level, r.frequency), centerFreq = r.centerFreq0,
         )
     }
 
     private fun colorOf(dbm: Int) = if (dbm >= -67) OK else if (dbm >= -78) WARN else BAD
     private fun secColor(l: Int) = when (l) { 0 -> BAD; 1 -> WARN; 2 -> OK; else -> ACC }
 
-    private fun blockOf(ch: Int, width: Int): Int {
+    private fun blockOf(ch: Int, width: Int, band: String): Int {
         val step = max(1, width / 20) * 4
-        val base = if (ch >= 149) 149 else if (ch >= 100) 100 else if (ch in 36..99) 36 else 1
+        val base = if (band == "6 GHz") 1 else if (ch >= 149) 149 else if (ch >= 100) 100 else if (ch in 36..99) 36 else 1
         return base + (ch - base) / step * step
     }
 
@@ -290,7 +303,10 @@ class MainActivity : Activity() {
                 val ov = if (band == "2.4 GHz") {
                     val d = abs(ch - n.channel)
                     if (d >= (if (wide) 6 else 4)) 0.0 else 1 - d / (if (wide) 7.0 else 5.0)
-                } else if (blockOf(ch, n.width) == blockOf(n.channel, n.width)) 1.0 else 0.0
+                } else if (n.centerFreq > 0 && n.width > 0) {
+                    val f = if (band == "6 GHz") (if (ch == 2) 5935 else 5950 + ch * 5) else 5000 + ch * 5
+                    if (abs(f - n.centerFreq) < n.width / 2.0) 1.0 else 0.0
+                } else if (blockOf(ch, n.width, band) == blockOf(n.channel, n.width, band)) 1.0 else 0.0
                 if (ov > 0 && pressure > 0) { sum += ov * pressure; cnt++ }
             }
             Load(ch, (100 * (1 - exp(-sum / 1.2))).roundToInt(), cnt)
@@ -303,8 +319,7 @@ class MainActivity : Activity() {
         var cand = loads(band)
         if (band == "2.4 GHz") cand = cand.filter { it.ch == 1 || it.ch == 6 || it.ch == 11 }
         if (band == "5 GHz") {
-            val nd = cand.filter { it.ch in listOf(36, 40, 44, 48, 149, 153, 157, 161) }
-            if (nd.isNotEmpty()) cand = nd
+            cand = cand.filter { it.ch in listOf(36, 40, 44, 48) }
         }
         return cand.minWithOrNull(compareBy<Load>({ it.load }, { it.count }, { it.ch }))
     }
@@ -389,9 +404,9 @@ class MainActivity : Activity() {
     private fun refresh() {
         adapter.notifyDataSetChanged()
         val parts = mutableListOf<String>()
-        for (b in listOf("2.4 GHz", "5 GHz", "6 GHz")) bestChannel(b)?.let { parts += "najlepszy kanał $b: ${it.ch} (${it.load}%)" }
+        for (b in listOf("2.4 GHz", "5 GHz", "6 GHz")) bestChannel(b)?.let { parts += "kanał 20 MHz $b: ${it.ch} (${it.load}%)" }
         val weak = nets.count { it.secLevel == 0 }
-        rec.text = (if (parts.isEmpty()) "Brak danych." else parts.joinToString("  ·  ")) +
+        rec.text = (if (parts.isEmpty()) "Brak danych." else parts.joinToString("  ·  ") + "\nSprawdź dozwolone kanały routera.") +
             (if (weak > 0) "\nUwaga: $weak sieci bez ochrony lub z WEP." else "")
         chart.update(nets, selected)
         val bandsNow = listOf("2.4 GHz", "5 GHz", "6 GHz").filter { b -> nets.any { it.band == b } }
@@ -462,7 +477,7 @@ class MainActivity : Activity() {
         val arr = JSONArray()
         nets.forEach {
             arr.put(JSONObject().put("ssid", it.ssid).put("bssid", it.bssid).put("dbm", it.dbm).put("freq", it.freq)
-                .put("channel", it.channel).put("band", it.band).put("security", it.security).put("standard", it.std)
+                .put("centerFreq", it.centerFreq).put("hidden", it.hidden).put("channel", it.channel).put("band", it.band).put("security", it.security).put("standard", it.std)
                 .put("width", it.width).put("connected", it.connected))
         }
         val json = JSONObject().put("app", "WiFi Scanner by Paker").put("time", java.util.Date().toString()).put("networks", arr).toString(2)
