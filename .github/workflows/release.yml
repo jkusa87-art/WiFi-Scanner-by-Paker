@@ -136,8 +136,14 @@ jobs:
             new=$(cert WiFiScanner-Android.apk)
             [[ -n "$old" && "$new" == "$old" ]]
             old_code=$("$aapt" dump badging previous/WiFiScanner-Android.apk | sed -n "s/^package:.*versionCode='\([0-9]*\)'.*/\1/p")
-            [[ "$old_code" =~ ^[0-9]+$ && "$code" -gt "$old_code" ]]
-            echo 'Android signing certificate and increasing versionCode match.'
+            [[ "$old_code" =~ ^[0-9]+$ ]]
+            if [[ "$REQUIRE_SIGNING" == true ]]; then
+              [[ "$previous" != "v$APP_VERSION" && "$code" -gt "$old_code" ]]
+              echo 'Android signing certificate and increasing release versionCode match.'
+            else
+              [[ "$code" -ge "$old_code" ]]
+              echo 'Android signing certificate matches and test versionCode does not regress.'
+            fi
           elif [[ "$REQUIRE_SIGNING" == true ]]; then exit 1; fi
       - uses: actions/upload-artifact@v4
         with: { name: android, path: WiFiScanner-Android.apk, if-no-files-found: error }
