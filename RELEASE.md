@@ -1,5 +1,9 @@
-## 1.1.14
-- Windows/Linux: ograniczone uprawnienia Electron i odnośniki, weryfikacja nadawcy IPC, ograniczenie wielokrotnych skanów.
-- Analiza: poprawione częstotliwości 6 GHz (w tym 5935 MHz), OWE, ukryte sieci i lokalnie administrowane adresy MAC; weryfikacja importowanych danych, zabezpieczenie CSV, ostrożne rekomendacje kanału 20 MHz.
-- Android: ograniczanie częstotliwości skanów, wiek zapisanych wyników, prawidłowe żądanie uprawnień, poprawiona analiza pasm i szerokości.
-- Bezpieczniejsza instalacja/deinstalacja, zgodna wersja na wszystkich platformach, kontrola podpisu APK, komplet plików wydania i SHA256SUMS.txt.
+## WiFi Scanner by Paker 1.1.15
+
+### PL
+- Wydanie techniczne: naprawiono kontrolę numeru APK w kompilacjach testowych bez osłabiania kontroli certyfikatu lub rosnącego numeru wersji wydania produkcyjnego.
+- Zachowano identyfikatory aplikacji, klucz podpisu i format instalatorów. Brak nowych funkcji lub uprawnień względem 1.1.14.
+
+### EN
+- Maintenance release: corrected APK version checks for test builds while preserving certificate checks and strictly increasing production release version codes.
+- Application IDs, signing key and installer formats remain unchanged. No new functionality or permissions compared with 1.1.14.
