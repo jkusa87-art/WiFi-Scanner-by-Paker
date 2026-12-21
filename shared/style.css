@@ -84,3 +84,8 @@ main[data-view=kanaly] .side{overflow:visible}
 :root[data-theme="light"] .tag.on{background:#dff5ea;color:#12805a;border-color:#9bd9bc}
 :root[data-theme="light"] .ld.best{background:#e3eefc;outline-color:#1f7ae055}
 :root[data-theme="light"] .bar2{background:#e1e7f2}
+
+/* PakerSoft: kontrast i czytelność sterowania */
+:root[data-theme="light"] { --acc:#1556a5; --mut:#475569; }
+:root[data-theme="light"] .btn.pri, :root[data-theme="light"] .vtab.on,
+:root[data-theme="light"] .seg button.on, :root[data-theme="light"] .chip.on { color:#fff; }

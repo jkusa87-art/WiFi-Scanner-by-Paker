@@ -1,5 +1,5 @@
 plugins { id 'com.android.application'; id 'org.jetbrains.kotlin.android' }
-def appVersion = System.getenv('APP_VERSION') ?: '1.1.15'
+def appVersion = System.getenv('APP_VERSION') ?: '1.1.16'
 def vp = appVersion.tokenize('.').collect { it.toInteger() }
 def appVersionCode = vp[0] * 10000 + (vp.size() > 1 ? vp[1] : 0) * 100 + (vp.size() > 2 ? vp[2] : 0)
 
