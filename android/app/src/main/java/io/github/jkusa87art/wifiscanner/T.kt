@@ -63,7 +63,7 @@ internal object T {
         "chart" to arrayOf("Zatłoczenie kanałów", "Channel congestion", "Kanalauslastung", "Encombrement des canaux", "Saturación de canales", "Affollamento dei canali", "Ocupação dos canais", "Kanaaldrukte", "Vytížení kanálů", "Vyťaženosť kanálov", "Завантаженість каналів", "Загруженность каналов", "Kanal yoğunluğu", "信道拥挤度"),
         "settings" to arrayOf("Ustawienia", "Settings", "Einstellungen", "Paramètres", "Ajustes", "Impostazioni", "Definições", "Instellingen", "Nastavení", "Nastavenia", "Налаштування", "Настройки", "Ayarlar", "设置"),
         "close" to arrayOf("Zamknij", "Close", "Schließen", "Fermer", "Cerrar", "Chiudi", "Fechar", "Sluiten", "Zavřít", "Zavrieť", "Закрити", "Закрыть", "Kapat", "关闭"),
-        "auto" to arrayOf("jak w systemie", "follow system", "wie System", "comme le système", "como el sistema", "come il sistema", "como o sistema", "zoals systeem", "podle systému", "podľa systému", "як у системі", "как в системе", "sistem gibi", "跟随系统"),
+        "auto" to arrayOf("System", "System", "System", "Système", "Sistema", "Sistema", "Sistema", "Systeem", "Systém", "Systém", "Система", "Система", "Sistem", "系统"),
         "light" to arrayOf("jasny", "light", "hell", "clair", "claro", "chiaro", "claro", "licht", "světlý", "svetlý", "світла", "светлая", "açık", "浅色"),
         "dark" to arrayOf("ciemny", "dark", "dunkel", "sombre", "oscuro", "scuro", "escuro", "donker", "tmavý", "tmavý", "темна", "тёмная", "koyu", "深色"),
         "language" to arrayOf("Język", "Language", "Sprache", "Langue", "Idioma", "Lingua", "Idioma", "Taal", "Jazyk", "Jazyk", "Мова", "Язык", "Dil", "语言"),

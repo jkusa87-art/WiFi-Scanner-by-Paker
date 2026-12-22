@@ -1,5 +1,5 @@
-## wifi-scanner 1.1.19
+## wifi-scanner 1.1.20
 
-Android: nowy wygląd zgodny ze standardem Paker, jasny i ciemny tryb oraz 14 języków. W prawym górnym rogu jest jedna ikona ustawień. Tryb (jak w systemie, jasny, ciemny) i język wybiera się w ustawieniach. Ikona jest na stałe w pasku, w jednym poziomie z nazwą programu.
+Wykres kanałów 5 GHz pokazuje całą szerokość sieci (np. 80 MHz na kanałach 36–48), a wzgórze stoi na właściwym środku. Okno ustawień wygląda tak samo we wszystkich programach Paker: „System”, „Jasny”, „Ciemny”, a pod nimi „Język systemu” (domyślnie) i 14 języków z flagami. Napisy nie są ucinane.
 
-Android: new look following the Paker standard, light and dark theme, 14 languages. There is a single settings icon in the top right corner. Theme (follow system, light, dark) and language are chosen in settings. The icon stays in the bar, level with the program name.
+The 5 GHz channel chart shows the full width of each network and centres it correctly. The settings window now looks the same in all Paker programs: “System”, “Light”, “Dark”, then “System language” (default) and 14 languages with flags. Labels are no longer cut off.

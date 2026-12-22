@@ -301,6 +301,17 @@
     cand.sort((a, b) => a.load - b.load || a.networks - b.networks || a.channel - b.channel);
     return cand[0].channel;
   }
+  /* środek zajętego pasma w numerach kanałów: 80 MHz na kanale 36 zajmuje kanały 36–48, środek to 42 */
+  function centerChannel(n) {
+    const w = Math.max(20, n.width || 20);
+    if (n.centerFreq) {
+      const c = (n.centerFreq - (n.band === '2.4 GHz' ? 2407 : n.band === '6 GHz' ? 5950 : 5000)) / 5;
+      if (Math.abs(c - n.channel) <= w / 10) return c;
+    }
+    if (w === 20 || n.band === '2.4 GHz') return n.channel;
+    const first = n.band === '6 GHz' ? 1 : n.channel >= 149 ? 149 : 36, count = w / 20;
+    return first + Math.floor((n.channel - first) / 4 / count) * count * 4 + (count - 1) * 2;
+  }
   function range(a, b) { const r = []; for (let i = a; i <= b; i++) r.push(i); return r; }
 
   function toCSV(nets) {
@@ -311,5 +322,5 @@
     ).join('\n');
   }
 
-  return { parseNetsh, parseNmcli, parseAirport, parseAny, parseNetshInterfaces, parseAirportInfo, markConnected, annotate, setOui, ouiReady, vendorOf, standardOf, estimateDistance, congestion, channelLoads, bestChannel, toCSV, freqToChannel, pctToDbm, dbmToPct };
+  return { parseNetsh, parseNmcli, parseAirport, parseAny, parseNetshInterfaces, parseAirportInfo, markConnected, annotate, setOui, ouiReady, vendorOf, standardOf, estimateDistance, congestion, channelLoads, bestChannel, centerChannel, toCSV, freqToChannel, pctToDbm, dbmToPct };
 });

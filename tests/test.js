@@ -77,5 +77,13 @@ console.log('OK');
   assert(P.toCSV(parse(n({ssid:' =2+2',freq:2412}))).includes("\"' =2+2\""));
   const fr = 'SSID 1 : Test\n    Authentification : WPA2\n    BSSID 1 : 08:8a:f1:01:02:03\n    Signal : 80%\n    Canal : 6\n    Bande : 2,4 GHz';
   assert.strictEqual(P.parseNetsh(fr)[0].channel, 6);
-  console.log('OK 1.1.14 — import, OWE, 6 GHz, kanały, linki, CSV');
+  {
+  const PC = require('../shared/parsers.js');
+  assert.strictEqual(PC.centerChannel({ band: '5 GHz', channel: 36, width: 80 }), 42); // 80 MHz na kanale 36 zajmuje 36–48
+  assert.strictEqual(PC.centerChannel({ band: '5 GHz', channel: 157, width: 80, centerFreq: 5775 }), 155);
+  assert.strictEqual(PC.centerChannel({ band: '5 GHz', channel: 104, width: 40 }), 102);
+  assert.strictEqual(PC.centerChannel({ band: '2.4 GHz', channel: 6, width: 20 }), 6);
+  assert.strictEqual(PC.centerChannel({ band: '6 GHz', channel: 37, width: 160 }), 47);
+}
+console.log('OK 1.1.14 — import, OWE, 6 GHz, kanały, linki, CSV');
 }

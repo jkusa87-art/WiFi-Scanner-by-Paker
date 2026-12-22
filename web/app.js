@@ -169,7 +169,8 @@
     if (!list.length) { g.fillStyle = cv('--mut'); g.font = '12px sans-serif'; g.fillText(window.T ? window.T('Brak sieci w paśmie {0}', band) : 'Brak sieci w paśmie ' + band, 10, 20); lg.innerHTML = ''; return; }
     const chans = list.map((n) => n.channel);
     const is24 = band === '2.4 GHz';
-    const min = is24 ? 0 : Math.min(...chans) - 4, max = is24 ? 14 : Math.max(...chans) + 4;
+    const mid = (n) => W.centerChannel(n), wide = (n) => Math.max(20, n.width || 20) / 10;
+    const min = is24 ? -1 : Math.min(...list.map((n) => Math.min(mid(n) - wide(n), n.channel - 10))) - 2, max = is24 ? 15 : Math.max(...list.map((n) => Math.max(mid(n) + wide(n), n.channel + 10))) + 2;
     const L = 34, R = 10, T = 14, B = 26, base = h - B;
     const X = (ch) => L + ((ch - min) / (max - min)) * (w - L - R);
     const Y = (dbm) => T + (1 - (Math.max(-100, Math.min(-30, dbm)) + 100) / 70) * (base - T);
@@ -178,7 +179,7 @@
     [-30, -50, -70, -90].forEach((v) => { const y = Y(v); g.strokeStyle = cv('--line'); g.beginPath(); g.moveTo(L, y); g.lineTo(w - R, y); g.stroke(); g.fillStyle = cv('--mut'); g.fillText(v, L - 5, y + 3); });
     // słabsze rysujemy pierwsze, żeby silne były na wierzchu
     [...list].reverse().forEach((n) => {
-      const half = ((n.width || 20) / 20) * 2, col = netColor(n), xm = X(n.channel), x0 = X(n.channel - half), x1 = X(n.channel + half), y = Y(n.dbm), isSel = n.bssid === state.sel;
+      const m = mid(n), col = netColor(n), xm = X(m), x0 = X(m - wide(n)), x1 = X(m + wide(n)), y = Y(n.dbm), isSel = n.bssid === state.sel;
       g.beginPath(); g.moveTo(x0, base); g.quadraticCurveTo(x0 + (xm - x0) * 0.2, y, xm, y); g.quadraticCurveTo(x1 - (x1 - xm) * 0.2, y, x1, base);
       g.fillStyle = col + (isSel ? '77' : '28'); g.fill(); g.strokeStyle = col; g.lineWidth = isSel ? 3 : 1.6; g.stroke();
       hit.push({ n, xm, x0, x1, y });
@@ -194,7 +195,7 @@
     for (const n of list) {
       if (shown >= 9 && n.bssid !== state.sel) continue;
       let t = n.ssid.length > 14 ? n.ssid.slice(0, 13) + '…' : n.ssid;
-      const tw = g.measureText(t).width + 6, cx = X(n.channel);
+      const tw = g.measureText(t).width + 6, cx = Math.min(Math.max(X(mid(n)), tw / 2), w - tw / 2);
       let ty = Y(n.dbm) - 6, ok = false;
       for (let k = 0; k < 6 && !ok; k++) {
         const r = { x: cx - tw / 2, y: ty - 12, w: tw, h: 14 };

@@ -317,6 +317,19 @@ class MainActivity : Activity() {
         }
     }
 
+    /** Środek zajętego pasma w numerach kanałów: 80 MHz na kanale 36 zajmuje kanały 36–48, więc środek to 42. */
+    private fun center(n: Net): Float {
+        val w = n.width.coerceAtLeast(20)
+        if (n.centerFreq > 0) {
+            val c = when (n.band) { "2.4 GHz" -> (n.centerFreq - 2407) / 5f; "6 GHz" -> (n.centerFreq - 5950) / 5f; else -> (n.centerFreq - 5000) / 5f }
+            if (abs(c - n.channel) <= w / 10f) return c
+        }
+        if (w == 20 || n.band == "2.4 GHz") return n.channel.toFloat()
+        val first = if (n.band == "6 GHz") 1 else if (n.channel >= 149) 149 else 36
+        val count = w / 20
+        return first + (n.channel - first) / 4 / count * count * 4 + (count - 1) * 2f
+    }
+
     /** Najmniej obciążony kanał (2.4 GHz: tylko 1/6/11; 5 GHz: bez kanałów DFS). */
     private fun bestChannel(band: String): Load? {
         if (nets.none { it.band == band }) return null
@@ -578,6 +591,9 @@ class MainActivity : Activity() {
             return colors[(if (i < 0) 0 else i) % colors.size]
         }
 
+        /** Połowa szerokości sieci w numerach kanałów (kanał co 5 MHz). */
+        private fun half(n: Net) = n.width.coerceAtLeast(20) / 10f
+
         override fun onDraw(c: Canvas) {
             val w = width.toFloat(); val h = height.toFloat()
             val band = currentBand()
@@ -585,15 +601,14 @@ class MainActivity : Activity() {
             p.textSize = dp(11).toFloat(); p.color = MUT; p.style = Paint.Style.FILL; p.textAlign = Paint.Align.LEFT
             c.drawText("${T("chart")} · $band", dp(10).toFloat(), dp(14).toFloat(), p)
             if (l.isEmpty()) return
-            val minC = if (band == "2.4 GHz") -1f else (l.minOf { it.channel } - 4).toFloat()
-            val maxC = if (band == "2.4 GHz") 15f else (l.maxOf { it.channel } + 4).toFloat()
+            val minC = if (band == "2.4 GHz") -1f else l.minOf { minOf(center(it) - half(it), it.channel - 10f) } - 2f
+            val maxC = if (band == "2.4 GHz") 15f else l.maxOf { maxOf(center(it) + half(it), it.channel + 10f) } + 2f
             fun x(ch: Float) = dp(10) + (ch - minC) / (maxC - minC) * (w - dp(20))
             val base = h - dp(34)
             fun y(d: Int) = dp(24) + (1 - (d.coerceIn(-100, -30) + 100) / 70f) * (base - dp(24))
             // słabsze rysujemy pierwsze, żeby silne były na wierzchu
             for (n in l.reversed()) {
-                val half = (n.width / 20f) * 2f
-                val col = colorFor(n); val xm = x(n.channel.toFloat()); val x0 = x(n.channel - half); val x1 = x(n.channel + half); val yy = y(n.dbm)
+                val col = colorFor(n); val m = center(n); val xm = x(m); val x0 = x(m - half(n)); val x1 = x(m + half(n)); val yy = y(n.dbm)
                 val path = Path().apply { moveTo(x0, base); quadTo(x0 + (xm - x0) * .2f, yy, xm, yy); quadTo(x1 - (x1 - xm) * .2f, yy, x1, base) }
                 p.style = Paint.Style.FILL; p.color = (col and 0x00FFFFFF) or (if (n.bssid == sel) 0x88000000.toInt() else 0x33000000)
                 c.drawPath(path, p)
@@ -607,7 +622,7 @@ class MainActivity : Activity() {
                 if (shown >= 6 && n.bssid != sel) continue
                 val t = if (n.ssid.length > 12) n.ssid.take(11) + "…" else n.ssid
                 val tw = p.measureText(t) + dp(4)
-                val cx = x(n.channel.toFloat()); var ty = y(n.dbm) - dp(3)
+                val cx = x(center(n)).coerceIn(tw / 2, w - tw / 2); var ty = y(n.dbm) - dp(3)
                 var ok = false; var k = 0
                 while (k < 5 && !ok) {
                     val r = RectF(cx - tw / 2, ty - dp(11), cx + tw / 2, ty + dp(2))
@@ -620,8 +635,11 @@ class MainActivity : Activity() {
             }
             // pasek obciążenia pod każdym kanałem: zielony wolny, żółty zajęty, czerwony przeciążony
             val ld = loads(band).associateBy { it.ch }
-            val ticks = if (band == "2.4 GHz") (1..13).toList() else l.map { it.channel }.distinct()
+            val ticks = if (band == "2.4 GHz") (1..13).toList() else l.map { it.channel }.distinct() + (if (band == "5 GHz") listOf(36, 40, 44, 48, 52, 56, 60, 64, 100, 104, 108, 112, 116, 120, 124, 128, 132, 136, 140, 144, 149, 153, 157, 161, 165) else emptyList()).filter { t -> t > minC && t < maxC && l.none { it.channel == t } }
+            val placed = ArrayList<Float>()
             for (t in ticks) {
+                if (placed.any { abs(it - x(t.toFloat())) < dp(if (band == "2.4 GHz") 0 else 26) }) continue
+                placed.add(x(t.toFloat()))
                 val v = ld[t]?.load ?: 0
                 val st = dp(7).toFloat()
                 p.color = if (v < 25) OK else if (v < 55) WARN else BAD
