@@ -5,7 +5,6 @@ package io.github.jkusa87art.wifiscanner
 
 import android.content.Context
 import android.content.Intent
-import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
@@ -51,7 +50,7 @@ object PakerAds {
         val turn = prefs.getInt("turn", 0)
         prefs.edit().putInt("turn", turn + 1).apply()
         val dir = File(context.filesDir, "paker-banners")
-        val dark = (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+        val dark = T.dark(context)
         val bar = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER

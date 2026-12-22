@@ -46,13 +46,17 @@ class MainActivity : Activity() {
     /** Obciążenie kanału: 0–100 % (szacunek z mocy i liczby nakładających się sieci). */
     data class Load(val ch: Int, val load: Int, val count: Int)
 
-    private val BG = Color.parseColor("#0F1420")
-    private val PANEL = Color.parseColor("#171E2E")
+    private var dark = true
+    private val BG get() = Color.parseColor(if (dark) "#0D1526" else "#F3F5F9")
+    private val PANEL get() = Color.parseColor(if (dark) "#13203A" else "#FFFFFF")
+    private val CARD get() = Color.parseColor(if (dark) "#18263F" else "#FFFFFF")
+    private val LINE get() = Color.parseColor(if (dark) "#2A3A57" else "#D9DFE9")
+    private val INK get() = Color.parseColor(if (dark) "#E8EEF8" else "#14213A")
     private val ACC = Color.parseColor("#3B9EFF")
-    private val MUT = Color.parseColor("#8B97B3")
-    private val OK = Color.parseColor("#34C98B")
-    private val WARN = Color.parseColor("#F5B53D")
-    private val BAD = Color.parseColor("#F0586B")
+    private val MUT get() = Color.parseColor(if (dark) "#9FB0C8" else "#5D6B82")
+    private val OK get() = Color.parseColor(if (dark) "#34C98B" else "#0E8F5B")
+    private val WARN get() = Color.parseColor(if (dark) "#F5B53D" else "#A86A00")
+    private val BAD get() = Color.parseColor(if (dark) "#F0586B" else "#C9283E")
 
     private lateinit var wifi: WifiManager
     private val ui = Handler(Looper.getMainLooper())
@@ -92,6 +96,7 @@ class MainActivity : Activity() {
     // ---------------------------------------------------------------- cykl życia
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        T.init(this); dark = T.dark(this)
         wifi = applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
         buildUi()
         loadOui()
@@ -135,7 +140,7 @@ class MainActivity : Activity() {
     override fun onRequestPermissionsResult(code: Int, perms: Array<out String>, res: IntArray) {
         super.onRequestPermissionsResult(code, perms, res)
         if (hasPermission() && resumed) startLoop()
-        else if (!hasPermission()) status.text = "Bez zgody na lokalizację Android nie pozwala skanować Wi-Fi."
+        else if (!hasPermission()) status.text = T("perm")
     }
 
     private fun locationEnabled(): Boolean {
@@ -166,23 +171,23 @@ class MainActivity : Activity() {
 
     @Suppress("DEPRECATION")
     private fun doScan() {
-        if (!wifi.isWifiEnabled) { status.text = "Wi-Fi jest wyłączone. Włącz je w ustawieniach."; return }
+        if (!wifi.isWifiEnabled) { status.text = T("wifiOff"); return }
         if (!locationEnabled()) {
-            status.text = "Włącz Lokalizację w ustawieniach telefonu — Android jej wymaga do skanowania."
+            status.text = T("locOn")
             return
         }
-        if (!hasPermission()) { status.text = "Brak zgody na dokładną lokalizację."; return }
+        if (!hasPermission()) { status.text = T("locPerm"); return }
         val now = SystemClock.elapsedRealtime()
         if (now - lastRequest < 31000L) { readResults(false); return }
         lastRequest = now
         pendingScan = try { wifi.startScan() } catch (e: SecurityException) { false }
-        if (pendingScan) status.text = "Skanowanie… / Scanning…"
+        if (pendingScan) status.text = T("scanning")
         else readResults(false)
     }
 
     @Suppress("DEPRECATION")
     private fun readResults(fresh: Boolean) {
-        val raw: List<ScanResult> = try { wifi.scanResults } catch (e: SecurityException) { status.text = "Brak uprawnień / Permission denied"; return }
+        val raw: List<ScanResult> = try { wifi.scanResults } catch (e: SecurityException) { status.text = T("locPerm"); return }
         rawNets = raw
         try {
             val ci = wifi.connectionInfo
@@ -192,8 +197,7 @@ class MainActivity : Activity() {
         rebuild()
         val newest = raw.maxOfOrNull { it.timestamp } ?: 0L
         val age = if (newest > 0) ((SystemClock.elapsedRealtimeNanos() / 1000 - newest) / 1000000).coerceAtLeast(0) else null
-        if (age != null) status.text = "Sieci: ${nets.size} · ${if (fresh) "nowe" else "z pamięci"} · ${age}s"
-        else status.text = "Sieci: ${nets.size} · ${if (fresh) "nowe" else "z pamięci"}"
+        status.text = "${T("nets")}: ${nets.size} · ${T(if (fresh) "fresh" else "cached")}" + (if (age != null) " · ${age}s" else "")
         refresh()
     }
 
@@ -262,7 +266,7 @@ class MainActivity : Activity() {
             cap.contains("OWE") -> "Enhanced Open (OWE)" to 2
             cap.contains("RSN") || cap.contains("WPA2") -> "WPA2" to (if (cap.contains("TKIP") && !cap.contains("CCMP")) 1 else 2)
             cap.contains("WPA") -> "WPA" to 1
-            else -> "Otwarta" to 0
+            else -> T("open") to 0
         }
         val width = when (r.channelWidth) { 0 -> 20; 1 -> 40; 2 -> 80; 3 -> 160; 4 -> 80; 5 -> 320; else -> 0 }
         val band = when { r.frequency == 5935 || r.frequency in 5955..7115 -> "6 GHz"; r.frequency in 5005..5895 -> "5 GHz"; r.frequency in 2412..2484 -> "2.4 GHz"; else -> "" }
@@ -274,7 +278,7 @@ class MainActivity : Activity() {
         val hidden = rawName.isBlank()
         val bssid = r.BSSID.lowercase()
         return Net(
-            if (hidden) "(ukryta)" else rawName, bssid, r.level, r.frequency, channelOf(r.frequency), band, sec, lvl, width, std,
+            if (hidden) T("hidden") else rawName, bssid, r.level, r.frequency, channelOf(r.frequency), band, sec, lvl, width, std,
             hidden = hidden, ap = bssid.split(":").take(5).joinToString(":"), distance = distanceOf(r.level, r.frequency), centerFreq = r.centerFreq0,
         )
     }
@@ -328,27 +332,30 @@ class MainActivity : Activity() {
     private fun buildUi() {
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(BG) }
 
-        val head = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL; setBackgroundColor(PANEL); setPadding(dp(16), dp(36), dp(16), dp(10))
-        }
-        head.addView(TextView(this).apply { text = "WiFi Scanner by Paker"; textSize = 19f; setTextColor(Color.WHITE); typeface = Typeface.DEFAULT_BOLD })
-        head.addView(TextView(this).apply { text = "znajdzie każdą sieć"; textSize = 12f; setTextColor(MUT) })
+        // standardowy nagłówek Paker: ikona, nazwa i na prawo od niej ustawienia
+        val head = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; setBackgroundColor(PANEL); minimumHeight = dp(56); setPadding(dp(12), dp(6), dp(12), dp(6)) }
+        head.addView(ImageView(this).apply { setImageResource(R.drawable.ic_launcher) }, LinearLayout.LayoutParams(dp(36), dp(36)))
+        head.addView(LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; setPadding(dp(10), 0, dp(8), 0)
+            addView(TextView(this@MainActivity).apply { text = T("app"); textSize = 17f; setTextColor(INK); typeface = Typeface.DEFAULT_BOLD })
+            addView(TextView(this@MainActivity).apply { text = T("sub"); textSize = 12f; setTextColor(MUT) })
+        }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        head.addView(ImageView(this).apply {
+            setImageBitmap(PakerIcons.gear(dp(36), INK)); contentDescription = T("settings"); isClickable = true; isFocusable = true; setOnClickListener { showSettings() }
+        }, LinearLayout.LayoutParams(dp(36), dp(36)))
         root.addView(head)
+        root.addView(View(this).apply { setBackgroundColor(LINE) }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 1))
 
-        val bar = LinearLayout(this).apply { setPadding(dp(8), dp(6), dp(8), dp(6)); gravity = Gravity.CENTER_VERTICAL }
-        fun btn(t: String, f: () -> Unit) = Button(this).apply {
-            text = t; isAllCaps = false; textSize = 13f; setOnClickListener { f() }
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        // cztery główne przyciski w dwóch rzędach, żeby nazwy mieściły się w każdym języku
+        val bar = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(8), dp(8), dp(8), dp(4)) }
+        pauseBtn = pill(T("pause"), 14f) { togglePause() }
+        finderBtn = pill(T("finder"), 14f) { toggleFinder() }
+        for (pair in listOf(listOf(pill(T("scan"), 14f) { doScan() }.also { mark(it, true) }, pauseBtn), listOf(finderBtn, pill(T("export"), 14f) { export() }))) {
+            bar.addView(LinearLayout(this).apply { pair.forEach { addView(it, cell(40)) } }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
         }
-        bar.addView(btn("Skanuj") { doScan() })
-        pauseBtn = btn("Pauza") { togglePause() }
-        bar.addView(pauseBtn)
-        finderBtn = btn("Szukaj routera") { toggleFinder() }
-        bar.addView(finderBtn)
-        bar.addView(btn("Eksport") { export() })
         root.addView(bar)
 
-        status = TextView(this).apply { setTextColor(MUT); textSize = 12f; setPadding(dp(16), 0, dp(16), dp(4)); text = "Gotowy." }
+        status = TextView(this).apply { setTextColor(MUT); textSize = 12f; setPadding(dp(16), 0, dp(16), dp(4)); text = T("ready") }
         root.addView(status)
         connLine = TextView(this).apply { setTextColor(OK); textSize = 12f; setPadding(dp(16), 0, dp(16), dp(6)); visibility = View.GONE }
         root.addView(connLine)
@@ -362,25 +369,21 @@ class MainActivity : Activity() {
         root.addView(meterBox)
 
         // zakładki: Sieci (lista) | Kanały (wykres zatłoczenia i rekomendacje) – jedno i drugie naraz się nie mieści
-        val tabs = LinearLayout(this).apply { setPadding(dp(8), dp(4), dp(8), dp(6)) }
-        fun tab(t: String, f: () -> Unit) = Button(this).apply {
-            text = t; isAllCaps = false; textSize = 14f; setOnClickListener { f() }
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { setMargins(dp(4), 0, dp(4), 0) }
-        }
-        tabNets = tab("Sieci") { showView(false) }
-        tabChan = tab("Kanały") { showView(true) }
-        tabs.addView(tabNets); tabs.addView(tabChan)
+        val tabs = LinearLayout(this).apply { setPadding(dp(8), dp(4), dp(8), dp(8)) }
+        tabNets = pill(T("nets"), 14f) { showView(false) }
+        tabChan = pill(T("chans"), 14f) { showView(true) }
+        tabs.addView(tabNets, cell(38)); tabs.addView(tabChan, cell(38))
         root.addView(tabs)
 
         adapter = NetAdapter()
         list = ListView(this).apply {
-            this.adapter = this@MainActivity.adapter; divider = null
+            this.adapter = this@MainActivity.adapter; divider = null; selector = android.graphics.drawable.ColorDrawable(Color.TRANSPARENT)
             setOnItemClickListener { _, _, pos, _ -> selected = nets[pos].bssid; refresh() }
         }
         root.addView(list, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
 
         chanView = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE }
-        rec = TextView(this).apply { setTextColor(Color.WHITE); textSize = 13f; setPadding(dp(16), dp(8), dp(16), dp(6)); setBackgroundColor(PANEL) }
+        rec = TextView(this).apply { setTextColor(INK); textSize = 13f; setPadding(dp(16), dp(8), dp(16), dp(6)) }
         chanView.addView(rec)
         bandRow = LinearLayout(this).apply { setPadding(dp(8), dp(4), dp(8), dp(4)) }
         chanView.addView(bandRow)
@@ -389,40 +392,58 @@ class MainActivity : Activity() {
         root.addView(chanView, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         root.addView(PakerAds.view(this, "wifi-scanner"))
         showView(false)
+        window.statusBarColor = PANEL; window.navigationBarColor = PANEL
+        @Suppress("DEPRECATION")
+        window.decorView.systemUiVisibility = if (dark) 0 else View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or (if (Build.VERSION.SDK_INT >= 26) View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR else 0)
         setContentView(root)
+    }
+
+    private fun shape(fill: Int, line: Int, r: Int) = android.graphics.drawable.GradientDrawable().apply { cornerRadius = dp(r).toFloat(); setColor(fill); setStroke(dp(1), line) }
+    private fun cell(h: Int) = LinearLayout.LayoutParams(0, dp(h), 1f).apply { setMargins(dp(4), 0, dp(4), 0) }
+
+    /** Standardowy przycisk Paker: zaokrąglony, z cienką ramką; aktywny jest niebieski. */
+    private fun pill(t: String, size: Float, f: () -> Unit) = Button(this).apply {
+        text = t; isAllCaps = false; textSize = size; maxLines = 2; stateListAnimator = null; minHeight = 0; minimumHeight = 0; minWidth = 0; minimumWidth = 0
+        setPadding(dp(8), 0, dp(8), 0); setOnClickListener { f() }; mark(this, false)
+    }
+    private fun mark(b: Button, on: Boolean) {
+        b.background = android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x33808080), shape(if (on) ACC else CARD, if (on) ACC else LINE, 10), null)
+        b.setTextColor(if (on) Color.parseColor("#06182E") else INK)
+    }
+
+    private fun showSettings() {
+        val modes = listOf("auto", "light", "dark")
+        val version = try { packageManager.getPackageInfo(packageName, 0).versionName } catch (_: Exception) { "" }
+        PakerSettings(this, dark).show(T("settings"), T("close"), modes.map { T(it) }, modes.indexOf(T.theme(this)), T("language"), T("system"), T.CODES.zip(T.NAMES), T.lang(this),
+            listOf<Pair<String, () -> Unit>>("${T("site")} · v$version" to { try { startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://pakersoft.com/?app=wifi-scanner"))) } catch (_: Exception) { } }),
+            onTheme = { T.setTheme(this, modes[it]); recreate() }, onLanguage = { T.setLang(this, it); recreate() })
     }
 
     private fun showView(chan: Boolean) {
         list.visibility = if (chan) View.GONE else View.VISIBLE
         chanView.visibility = if (chan) View.VISIBLE else View.GONE
         meterBox.visibility = if (!chan && finder) View.VISIBLE else View.GONE
-        tabNets.setBackgroundColor(if (!chan) ACC else PANEL); tabNets.setTextColor(if (!chan) Color.BLACK else Color.WHITE)
-        tabChan.setBackgroundColor(if (chan) ACC else PANEL); tabChan.setTextColor(if (chan) Color.BLACK else Color.WHITE)
+        mark(tabNets, !chan); mark(tabChan, chan)
         if (chan) chart.invalidate()
     }
 
     private fun refresh() {
         adapter.notifyDataSetChanged()
         val parts = mutableListOf<String>()
-        for (b in listOf("2.4 GHz", "5 GHz", "6 GHz")) bestChannel(b)?.let { parts += "kanał 20 MHz $b: ${it.ch} (${it.load}%)" }
+        for (b in listOf("2.4 GHz", "5 GHz", "6 GHz")) bestChannel(b)?.let { parts += "$b: ${it.ch} (${it.load}%)" }
         val weak = nets.count { it.secLevel == 0 }
-        rec.text = (if (parts.isEmpty()) "Brak danych." else parts.joinToString("  ·  ") + "\nSprawdź dozwolone kanały routera.") +
-            (if (weak > 0) "\nUwaga: $weak sieci bez ochrony lub z WEP." else "")
+        rec.text = (if (parts.isEmpty()) T("noData") else T("best") + " (20 MHz)  " + parts.joinToString("  ·  ") + "\n" + T("allowed")) +
+            (if (weak > 0) "\n" + T("weak", weak) else "")
         chart.update(nets, selected)
         val bandsNow = listOf("2.4 GHz", "5 GHz", "6 GHz").filter { b -> nets.any { it.band == b } }
         val curBand = chart.shownBand()
         bandRow.removeAllViews()
-        for (b in bandsNow) bandRow.addView(Button(this).apply {
-            text = b; isAllCaps = false; textSize = 12f
-            setBackgroundColor(if (b == curBand) ACC else PANEL); setTextColor(if (b == curBand) Color.BLACK else Color.WHITE)
-            setOnClickListener { chartBand = b; refresh() }
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { setMargins(dp(4), 0, dp(4), 0) }
-        })
+        for (b in bandsNow) bandRow.addView(pill(b, 13f) { chartBand = b; refresh() }.also { mark(it, b == curBand) }, cell(34))
         val cur = nets.firstOrNull { it.connected }
         if (cur != null) {
             connLine.visibility = View.VISIBLE
             connLine.text = buildString {
-                append("Połączono: ${cur.ssid} · ${cur.band}, kanał ${cur.channel}")
+                append("${T("connected")}: ${cur.ssid} · ${cur.band}, ${T("channel")} ${cur.channel}")
                 if (cur.width > 20) append(" (${cur.width} MHz)")
                 append(" · ${cur.dbm} dBm")
                 if (cur.rate > 0) append(" · ${cur.rate} Mb/s")
@@ -433,8 +454,8 @@ class MainActivity : Activity() {
         val n = nets.find { it.bssid == selected }
         if (finder && n != null) {
             meterValue.text = "${n.dbm} dBm"; meterValue.setTextColor(colorOf(n.dbm))
-            meterHint.text = "${n.ssid}${if (n.distance > 0) " · ok. ${n.distance} m (szac.)" else ""} — idź tam, gdzie liczba jest bliżej zera"
-        } else if (finder) { meterValue.text = "—"; meterHint.text = "Dotknij sieci na liście, aby ją namierzać" }
+            meterHint.text = "${n.ssid}${if (n.distance > 0) " · " + T("approx", n.distance) else ""}\n${T("meterHint")}"
+        } else if (finder) { meterValue.text = "—"; meterHint.text = T("meterPick") }
     }
 
     // ---------------------------------------------------------------- tryb „szukaj routera”
@@ -453,8 +474,8 @@ class MainActivity : Activity() {
 
     private fun togglePause() {
         paused = !paused
-        pauseBtn.text = if (paused) "Wznów" else "Pauza"
-        status.text = if (paused) "Pauza — automatyczne skanowanie zatrzymane (przycisk „Skanuj” działa)" else "Wznowiono skanowanie."
+        pauseBtn.text = T(if (paused) "resume" else "pause")
+        status.text = T(if (paused) "paused" else "ready")
         if (!paused) doScan()
     }
 
@@ -462,7 +483,7 @@ class MainActivity : Activity() {
         finder = !finder
         if (finder) showView(false) else meterBox.visibility = View.GONE
         meterBox.visibility = if (finder) View.VISIBLE else View.GONE
-        finderBtn.text = if (finder) "Zakończ szukanie" else "Szukaj routera"
+        finderBtn.text = T(if (finder) "finderEnd" else "finder"); mark(finderBtn, finder)
         if (finder) {
             if (selected == null) selected = nets.firstOrNull()?.bssid
             if (tone == null) tone = ToneGenerator(AudioManager.STREAM_MUSIC, 60)
@@ -473,7 +494,7 @@ class MainActivity : Activity() {
 
     // ---------------------------------------------------------------- eksport (JSON do wczytania na stronie)
     private fun export() {
-        if (nets.isEmpty()) { Toast.makeText(this, "Brak wyników do eksportu", Toast.LENGTH_SHORT).show(); return }
+        if (nets.isEmpty()) { Toast.makeText(this, T("noExport"), Toast.LENGTH_SHORT).show(); return }
         val arr = JSONArray()
         nets.forEach {
             arr.put(JSONObject().put("ssid", it.ssid).put("bssid", it.bssid).put("dbm", it.dbm).put("freq", it.freq)
@@ -483,7 +504,7 @@ class MainActivity : Activity() {
         val json = JSONObject().put("app", "WiFi Scanner by Paker").put("time", java.util.Date().toString()).put("networks", arr).toString(2)
         startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
             type = "text/plain"; putExtra(Intent.EXTRA_SUBJECT, "wifi-scan.json"); putExtra(Intent.EXTRA_TEXT, json)
-        }, "Udostępnij wynik skanowania"))
+        }, T("share")))
     }
 
     // ---------------------------------------------------------------- lista
@@ -494,20 +515,20 @@ class MainActivity : Activity() {
         override fun getView(p: Int, v: View?, parent: ViewGroup): View {
             val n = nets[p]
             val row = LinearLayout(this@MainActivity).apply {
-                setPadding(dp(16), dp(10), dp(16), dp(10)); gravity = Gravity.CENTER_VERTICAL
-                setBackgroundColor(if (n.bssid == selected) Color.parseColor("#1B2C4A") else BG)
+                setPadding(dp(14), dp(9), dp(14), dp(9)); gravity = Gravity.CENTER_VERTICAL
+                background = shape(if (n.bssid == selected) Color.parseColor(if (dark) "#1C2F50" else "#E3F0FF") else CARD, if (n.bssid == selected) ACC else LINE, 12)
             }
             val left = LinearLayout(this@MainActivity).apply { orientation = LinearLayout.VERTICAL }
             left.addView(TextView(this@MainActivity).apply {
-                text = n.ssid + (if (n.guess.isNotEmpty()) "  ≈ ${n.guess}" else "") + (if (n.connected) "  ● połączono" else "")
-                textSize = 16f; setTextColor(if (n.connected) OK else Color.WHITE); typeface = Typeface.DEFAULT_BOLD
+                text = n.ssid + (if (n.guess.isNotEmpty()) "  ≈ ${n.guess}" else "") + (if (n.connected) "  ● " + T("connected") else "")
+                textSize = 16f; setTextColor(if (n.connected) OK else INK); typeface = Typeface.DEFAULT_BOLD
             })
             val sub = TextView(this@MainActivity).apply {
                 textSize = 12f; setTextColor(MUT)
                 text = buildString {
-                    append("kanał ${n.channel} · ${n.band} · ${n.width} MHz")
+                    append("${T("channel")} ${n.channel} · ${n.band} · ${n.width} MHz")
                     if (n.std.isNotEmpty()) append(" · ${n.std}")
-                    if (n.distance > 0) append(" · ok. ${n.distance} m")
+                    if (n.distance > 0) append(" · " + T("approx", n.distance))
                     append("\n${n.bssid}")
                     if (n.vendor.isNotEmpty()) append(" · ${n.vendor}")
                 }
@@ -516,7 +537,7 @@ class MainActivity : Activity() {
             left.addView(TextView(this@MainActivity).apply { text = n.security; textSize = 12f; setTextColor(secColor(n.secLevel)) })
             row.addView(left, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             row.addView(TextView(this@MainActivity).apply { text = "${n.dbm}\ndBm"; gravity = Gravity.CENTER; textSize = 17f; setTextColor(colorOf(n.dbm)); typeface = Typeface.DEFAULT_BOLD })
-            return row
+            return FrameLayout(this@MainActivity).apply { setPadding(dp(12), 0, dp(12), dp(8)); addView(row) }
         }
     }
 
@@ -562,7 +583,7 @@ class MainActivity : Activity() {
             val band = currentBand()
             val l = data.filter { it.band == band }.sortedByDescending { it.dbm }
             p.textSize = dp(11).toFloat(); p.color = MUT; p.style = Paint.Style.FILL; p.textAlign = Paint.Align.LEFT
-            c.drawText("Zatłoczenie kanałów — $band (dotknij, aby zmienić pasmo)", dp(10).toFloat(), dp(14).toFloat(), p)
+            c.drawText("${T("chart")} · $band", dp(10).toFloat(), dp(14).toFloat(), p)
             if (l.isEmpty()) return
             val minC = if (band == "2.4 GHz") -1f else (l.minOf { it.channel } - 4).toFloat()
             val maxC = if (band == "2.4 GHz") 15f else (l.maxOf { it.channel } + 4).toFloat()

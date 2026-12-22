@@ -4,7 +4,7 @@ ManifestDPIAware true
 !define APPNAME "WiFi Scanner by Paker"
 !define EXE "WiFi Scanner by Paker.exe"
 !ifndef VERSION
-  !define VERSION "1.1.18"
+  !define VERSION "1.1.19"
 !endif
 !ifndef SRCDIR
   !define SRCDIR "dist\win-unpacked"
