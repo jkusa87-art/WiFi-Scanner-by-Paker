@@ -1,5 +1,7 @@
 # WiFi Scanner by Paker — znajdzie każdą sieć
 
+[English](README.en.md)
+
 Skaner sieci Wi-Fi z rodziny Paker w trzech wersjach, ze wspólnym kodem analizy (`shared/`).
 
 | Wersja | Folder | Co robi |
