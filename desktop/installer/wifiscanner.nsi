@@ -4,7 +4,7 @@ ManifestDPIAware true
 !define APPNAME "WiFi Scanner by Paker"
 !define EXE "WiFi Scanner by Paker.exe"
 !ifndef VERSION
-  !define VERSION "1.1.17"
+  !define VERSION "1.1.18"
 !endif
 !ifndef SRCDIR
   !define SRCDIR "dist\win-unpacked"
@@ -32,6 +32,7 @@ VIAddVersionKey "CompanyName" "Paker"
 !include "FileFunc.nsh"
 !include "LogicLib.nsh"
 !include "nsDialogs.nsh"
+!include "skroty.nsh"
 !include "StrFunc.nsh"
 ${StrStr}
 ${UnStrStr}
@@ -318,6 +319,7 @@ Section "Uninstall"
   ${EndIf}
   DeleteRegKey HKLM "Software\Microsoft\Windows\CurrentVersion\App Paths\${EXE}"
   DeleteRegKey HKLM "Software\Paker\WiFiScanner"
+  !insertmacro PakerUsunSkroty "$INSTDIR\${EXE}" all
   Delete "$SMPROGRAMS\WiFi Scanner by Paker.lnk"
   !include "uninstall-files.nsh"
   Delete "$INSTDIR\license.txt"

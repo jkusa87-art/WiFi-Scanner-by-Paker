@@ -6,7 +6,7 @@ function allowedExternal(raw) {
   try {
     const u = new URL(raw);
     if (u.protocol !== 'https:' || u.username || u.password || u.port) return false;
-    return u.hostname === 'jkusa87-art.github.io' || u.hostname === 'github.com' && u.pathname.startsWith('/jkusa87-art/');
+    return u.hostname === 'pakersoft.com' || u.hostname === 'jkusa87-art.github.io' || u.hostname === 'github.com' && u.pathname.startsWith('/jkusa87-art/');
   } catch { return false; }
 }
 module.exports = { isAppPage, allowedExternal };
