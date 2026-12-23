@@ -1,5 +1,5 @@
-## wifi-scanner 1.1.21
+## wifi-scanner 1.1.22
 
-**Jeden folder na pliki.** Program domyślnie zapisuje w `Pulpit\Paker\Skaner Wi-Fi` (na telefonie `Pobrane/Paker/Skaner Wi-Fi`). Inny folder wybierzesz w ustawieniach. Pliki zapisane wcześniej zostają tam, gdzie są.
+Pasek na dole ma pełny napis „Zobacz na PakerSoft.com” w języku programu, a w wąskim oknie „PakerSoft.com”. Widać go także na telefonie trzymanym bokiem.
 
-**One folder for your files.** The program saves to `Desktop\Paker\Wi-Fi Scanner` (on a phone `Downloads/Paker/Wi-Fi Scanner`) by default. You can choose another folder in the settings. Files saved earlier stay where they are.
+The bar at the bottom now says “See on PakerSoft.com” in the program’s language, or “PakerSoft.com” in a narrow window. It also stays visible on a phone held sideways.
