@@ -1,4 +1,4 @@
-const PREFIX = 'paker-wifi-', C = PREFIX + 'v11';
+const PREFIX = 'paker-wifi-', C = PREFIX + 'v12';
 const F = ['./', 'index.html', 'app.js', 'paker-ads.js', 'paker-theme.js', 'i18n.js', 'parsers.js', 'oui.js', 'style.css', 'icon.png', 'register-sw.js', 'manifest.webmanifest'];
 const urls = new Set(F.map(f => new URL(f, self.registration.scope).href));
 self.addEventListener('install', e => e.waitUntil(caches.open(C).then(c => c.addAll(F)).then(() => self.skipWaiting())));
