@@ -1,5 +1,6 @@
 const { app, BrowserWindow, ipcMain, Menu, shell, session } = require('electron');
 const path = require('path');
+const saveDir = require('./paker-folder')('Skaner Wi-Fi', 'Wi-Fi Scanner'); // Pobrane/Paker/<nazwa>, do zmiany w ustawieniach
 const { scan } = require('./scanner');
 const { isAppPage, allowedExternal } = require('./security');
 const index = path.join(__dirname, 'app', 'index.html');
@@ -25,6 +26,7 @@ ipcMain.handle('scan', (event) => {
   return scan();
 });
 app.whenReady().then(() => {
+  saveDir.downloads(session.defaultSession);
   session.defaultSession.setPermissionRequestHandler((_wc, _permission, callback) => callback(false));
   session.defaultSession.setPermissionCheckHandler(() => false);
   createWindow();

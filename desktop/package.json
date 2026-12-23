@@ -1,6 +1,6 @@
 {
   "name": "wifi-scanner-by-paker",
-  "version": "1.1.20",
+  "version": "1.1.21",
   "description": "WiFi Scanner by Paker — znajdzie każdą sieć",
   "main": "main.js",
   "author": "PakerSoft (https://pakersoft.com)",
@@ -20,7 +20,7 @@
     "productName": "WiFi Scanner by Paker",
     "files": [
       "main.js",
-      "preload.js",
+      "paker-folder.js", "preload.js",
       "scanner.js",
       "security.js",
       "app/**/*",
