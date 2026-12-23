@@ -1,6 +1,6 @@
 const { app, BrowserWindow, ipcMain, Menu, shell, session } = require('electron');
 const path = require('path');
-const saveDir = require('./paker-folder')('Skaner Wi-Fi', 'Wi-Fi Scanner'); // Pobrane/Paker/<nazwa>, do zmiany w ustawieniach
+const saveDir = require('./paker-folder')('Skaner Wi-Fi', 'Wi-Fi Scanner'); // Pulpit/Paker/<nazwa>, do zmiany w ustawieniach
 const { scan } = require('./scanner');
 const { isAppPage, allowedExternal } = require('./security');
 const index = path.join(__dirname, 'app', 'index.html');
