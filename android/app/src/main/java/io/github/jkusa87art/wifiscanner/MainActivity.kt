@@ -486,6 +486,7 @@ class MainActivity : Activity() {
             }
         }
         showView(false)
+        window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(BG)) // pas przy aparacie w kolorze programu
         window.statusBarColor = PANEL; window.navigationBarColor = PANEL
         @Suppress("DEPRECATION")
         window.decorView.systemUiVisibility = if (dark) 0 else View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or (if (Build.VERSION.SDK_INT >= 26) View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR else 0)
