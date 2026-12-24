@@ -109,9 +109,11 @@ class MainActivity : Activity() {
         if (!receiverOn) {
             if (Build.VERSION.SDK_INT >= 33) registerReceiver(scanReceiver, IntentFilter(WifiManager.SCAN_RESULTS_AVAILABLE_ACTION), Context.RECEIVER_NOT_EXPORTED)
             else registerReceiver(scanReceiver, IntentFilter(WifiManager.SCAN_RESULTS_AVAILABLE_ACTION))
+            val f = IntentFilter(LocationManager.PROVIDERS_CHANGED_ACTION).apply { addAction(WifiManager.WIFI_STATE_CHANGED_ACTION) }
+            if (Build.VERSION.SDK_INT >= 33) registerReceiver(switched, f, Context.RECEIVER_NOT_EXPORTED) else registerReceiver(switched, f)
             receiverOn = true
         }
-        if (hasPermission()) startLoop()
+        startLoop()
     }
 
     override fun onPause() {
@@ -119,7 +121,7 @@ class MainActivity : Activity() {
         pendingScan = false
         super.onPause()
         ui.removeCallbacksAndMessages(null)
-        if (receiverOn) { unregisterReceiver(scanReceiver); receiverOn = false }
+        if (receiverOn) { unregisterReceiver(scanReceiver); unregisterReceiver(switched); receiverOn = false }
     }
 
     override fun onDestroy() { tone?.release(); super.onDestroy() }
@@ -139,14 +141,58 @@ class MainActivity : Activity() {
 
     override fun onRequestPermissionsResult(code: Int, perms: Array<out String>, res: IntArray) {
         super.onRequestPermissionsResult(code, perms, res)
-        if (hasPermission() && resumed) startLoop()
-        else if (!hasPermission()) status.text = T("perm")
+        getSharedPreferences("paker", MODE_PRIVATE).edit().putBoolean("asked", true).apply()
+        if (resumed) startLoop()
     }
 
     private fun locationEnabled(): Boolean {
         val lm = getSystemService(Context.LOCATION_SERVICE) as LocationManager
         return if (Build.VERSION.SDK_INT >= 28) lm.isLocationEnabled
         else lm.isProviderEnabled(LocationManager.GPS_PROVIDER) || lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER)
+    }
+
+    // ---------------------------------------------------------------- czego brakuje do skanowania: duża karta i okno
+    private lateinit var need: LinearLayout
+    private lateinit var right: LinearLayout
+    private lateinit var needTitle: TextView
+    private lateinit var needText: TextView
+    private var needAsked = ""
+
+    /** true = nie da się skanować; na środku ekranu dużymi literami jest napisane, co włączyć. */
+    private fun blocked(): Boolean {
+        val (key, info) = when {
+            !hasPermission() -> "needPerm" to "needText"
+            !locationEnabled() -> "needLoc" to "needText"
+            !wifi.isWifiEnabled -> "needWifi" to "wifiOff"
+            else -> "" to ""
+        }
+        need.visibility = if (key.isEmpty()) View.GONE else View.VISIBLE
+        if (key.isEmpty()) { needAsked = ""; return false }
+        status.text = T(when (key) { "needPerm" -> "locPerm"; "needLoc" -> "locOn"; else -> "wifiOff" })
+        needTitle.text = T(key); needText.text = T(info)
+        if (needAsked != key && resumed && key != "needPerm") { // samo wyskakuje, raz dla każdego powodu
+            needAsked = key
+            android.app.AlertDialog.Builder(this, if (dark) android.R.style.Theme_Material_Dialog_Alert else android.R.style.Theme_Material_Light_Dialog_Alert)
+                .setTitle(T(key)).setMessage(T(info)).setPositiveButton(T("turnOn")) { _, _ -> openNeed() }.setNegativeButton(T("later"), null).show()
+        }
+        return true
+    }
+
+    private fun openNeed() {
+        if (!hasPermission()) {
+            // po dwóch odmowach Android nie pokazuje już pytania, więc prowadzimy do ustawień programu
+            if (!shouldShowRequestPermissionRationale(Manifest.permission.ACCESS_FINE_LOCATION) && getSharedPreferences("paker", MODE_PRIVATE).getBoolean("asked", false))
+                open(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:$packageName")))
+            else ensurePermissions()
+        } else if (!locationEnabled()) open(Intent(android.provider.Settings.ACTION_LOCATION_SOURCE_SETTINGS))
+        else open(Intent(if (Build.VERSION.SDK_INT >= 29) android.provider.Settings.Panel.ACTION_WIFI else android.provider.Settings.ACTION_WIFI_SETTINGS))
+    }
+
+    private fun open(i: Intent) { try { startActivity(i) } catch (_: Exception) { } }
+
+    /** GPS albo Wi-Fi włączone z paska szybkich ustawień: skanujemy od razu. */
+    private val switched = object : BroadcastReceiver() {
+        override fun onReceive(c: Context?, i: Intent?) { if (resumed) startLoop() }
     }
 
     // ---------------------------------------------------------------- skanowanie
@@ -171,12 +217,7 @@ class MainActivity : Activity() {
 
     @Suppress("DEPRECATION")
     private fun doScan() {
-        if (!wifi.isWifiEnabled) { status.text = T("wifiOff"); return }
-        if (!locationEnabled()) {
-            status.text = T("locOn")
-            return
-        }
-        if (!hasPermission()) { status.text = T("locPerm"); return }
+        if (blocked()) return
         val now = SystemClock.elapsedRealtime()
         if (now - lastRequest < 31000L) { readResults(false); return }
         lastRequest = now
@@ -349,11 +390,11 @@ class MainActivity : Activity() {
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(BG) }
 
         // standardowy nagłówek Paker: ikona, nazwa i na prawo od niej ustawienia
-        val head = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; setBackgroundColor(PANEL); minimumHeight = dp(56); setPadding(dp(12), dp(6), dp(12), dp(6)) }
-        head.addView(ImageView(this).apply { setImageResource(R.drawable.ic_launcher) }, LinearLayout.LayoutParams(dp(36), dp(36)))
+        val head = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; setBackgroundColor(PANEL); minimumHeight = dp(52) }
+        head.addView(ImageView(this).apply { setImageResource(R.drawable.ic_launcher) }, LinearLayout.LayoutParams(dp(32), dp(32)))
         head.addView(LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL; setPadding(dp(10), 0, dp(8), 0)
-            addView(TextView(this@MainActivity).apply { text = T("app"); textSize = 17f; setTextColor(INK); typeface = Typeface.DEFAULT_BOLD })
+            addView(TextView(this@MainActivity).apply { text = T("app"); textSize = 16f; setTextColor(INK); typeface = Typeface.DEFAULT_BOLD })
             addView(TextView(this@MainActivity).apply { text = T("sub"); textSize = 12f; setTextColor(MUT) })
         }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         head.addView(ImageView(this).apply {
@@ -370,7 +411,16 @@ class MainActivity : Activity() {
             bar.addView(LinearLayout(this).apply { pair.forEach { addView(it, cell(40)) } }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
         }
         val left = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        val right = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        right = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        need = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER; visibility = View.GONE; setPadding(dp(18), dp(18), dp(18), dp(18))
+            background = shape(CARD, WARN, 14)
+        }
+        needTitle = TextView(this).apply { textSize = 24f; typeface = Typeface.DEFAULT_BOLD; setTextColor(INK); gravity = Gravity.CENTER }
+        needText = TextView(this).apply { textSize = 16f; setTextColor(INK); gravity = Gravity.CENTER; setPadding(0, dp(8), 0, dp(14)) }
+        need.addView(needTitle); need.addView(needText)
+        need.addView(pill(T("turnOn"), 17f) { openNeed() }.also { mark(it, true) }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(50)))
+        right.addView(need, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { setMargins(dp(12), dp(10), dp(12), dp(10)) })
         left.addView(bar)
 
         status = TextView(this).apply { setTextColor(MUT); textSize = 12f; setPadding(dp(16), 0, dp(16), dp(4)); text = T("ready") }
@@ -410,14 +460,14 @@ class MainActivity : Activity() {
         right.addView(chanView, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         val body = LinearLayout(this).apply { addView(left); addView(right) }
         root.addView(body, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
-        val ads = PakerAds.view(this, "wifi-scanner")
+        val ads = PakerAds.view(this, "wifi-scanner").apply { setBackgroundColor(BG) }
         root.addView(ads)
         // pionowo: przyciski nad listą; bokiem: cienka belka, po lewej przyciski, po prawej sieci albo wykres
         arrange = {
             val side = PakerAds.sideways(this)
             val match = ViewGroup.LayoutParams.MATCH_PARENT
-            head.minimumHeight = dp(if (side) 40 else 56)
-            head.setPadding(dp(12), dp(if (side) 2 else 6), dp(12), dp(if (side) 2 else 6))
+            head.minimumHeight = dp(if (side) 44 else 52)
+            head.setPadding(dp(12), dp(2), dp(12), dp(2))
             body.orientation = if (side) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
             left.layoutParams = if (side) LinearLayout.LayoutParams(0, match, 0.8f) else LinearLayout.LayoutParams(match, ViewGroup.LayoutParams.WRAP_CONTENT)
             right.layoutParams = if (side) LinearLayout.LayoutParams(0, match, 1f) else LinearLayout.LayoutParams(match, 0, 1f)

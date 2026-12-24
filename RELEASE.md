@@ -1,5 +1,5 @@
-## wifi-scanner 1.1.24
+## wifi-scanner 1.1.25
 
-Na telefonie trzymanym bokiem u góry jest jedna cienka belka z logo, nazwą i ustawieniami, a pod nią ekran w dwóch kolumnach. Dolny pasek jest cieńszy i sięga krawędzi ekranu.
+Jedna górna i dolna belka we wszystkich programach: logo, nazwa z „by Paker” i ustawienia; menu jest pod belką, a dolna belka zawsze ma ikonę programu. Gdy lokalizacja (GPS) albo Wi-Fi są wyłączone, program mówi o tym dużymi literami i otwiera właściwe ustawienia.
 
-On a phone held sideways there is one slim bar with the logo, name and settings at the top, and the screen below it is split into two columns. The bottom bar is thinner and reaches the screen edges.
+One top and bottom bar in all programs: logo, name with "by Paker" and settings; the menu is below the bar, and the bottom bar always shows the program icon. When location (GPS) or Wi-Fi is off, the program says so in large letters and opens the right settings.
