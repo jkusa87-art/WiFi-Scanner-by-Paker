@@ -5,11 +5,11 @@ def appVersionCode = vp[0] * 10000 + (vp.size() > 1 ? vp[1] : 0) * 100 + (vp.siz
 
 android {
     namespace 'io.github.jkusa87art.wifiscanner'
-    compileSdk 34
+    compileSdk 35
     defaultConfig {
         applicationId 'io.github.jkusa87art.wifiscanner'
         minSdk 24
-        targetSdk 34
+        targetSdk 35
         versionCode appVersionCode
         versionName appVersion
     }

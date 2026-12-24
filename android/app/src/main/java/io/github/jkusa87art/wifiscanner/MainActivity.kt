@@ -394,7 +394,7 @@ class MainActivity : Activity() {
         head.addView(ImageView(this).apply { setImageResource(R.drawable.ic_launcher) }, LinearLayout.LayoutParams(dp(32), dp(32)))
         head.addView(LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL; setPadding(dp(10), 0, dp(8), 0)
-            addView(TextView(this@MainActivity).apply { text = T("app"); textSize = 16f; setTextColor(INK); typeface = Typeface.DEFAULT_BOLD })
+            addView(TextView(this@MainActivity).apply { text = PakerIcons.named(T("app")); textSize = 16f; setTextColor(INK); typeface = Typeface.DEFAULT_BOLD })
             addView(TextView(this@MainActivity).apply { text = T("sub"); textSize = 12f; setTextColor(MUT) })
         }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         head.addView(ImageView(this).apply {
@@ -458,7 +458,7 @@ class MainActivity : Activity() {
         chart = ChartView(this)
         chanView.addView(chart, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         right.addView(chanView, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
-        val body = LinearLayout(this).apply { addView(left); addView(right) }
+        val body = LinearLayout(this).apply { addView(left); addView(this@MainActivity.right) }
         root.addView(body, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         val ads = PakerAds.view(this, "wifi-scanner").apply { setBackgroundColor(BG) }
         root.addView(ads)
