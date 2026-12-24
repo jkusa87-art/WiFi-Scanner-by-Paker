@@ -342,6 +342,9 @@ class MainActivity : Activity() {
     }
 
     // ---------------------------------------------------------------- interfejs
+    private var arrange: () -> Unit = {}
+    override fun onConfigurationChanged(c: android.content.res.Configuration) { super.onConfigurationChanged(c); arrange() }
+
     private fun buildUi() {
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(BG) }
 
@@ -366,12 +369,14 @@ class MainActivity : Activity() {
         for (pair in listOf(listOf(pill(T("scan"), 14f) { doScan() }.also { mark(it, true) }, pauseBtn), listOf(finderBtn, pill(T("export"), 14f) { export() }))) {
             bar.addView(LinearLayout(this).apply { pair.forEach { addView(it, cell(40)) } }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
         }
-        root.addView(bar)
+        val left = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val right = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        left.addView(bar)
 
         status = TextView(this).apply { setTextColor(MUT); textSize = 12f; setPadding(dp(16), 0, dp(16), dp(4)); text = T("ready") }
-        root.addView(status)
+        left.addView(status)
         connLine = TextView(this).apply { setTextColor(OK); textSize = 12f; setPadding(dp(16), 0, dp(16), dp(6)); visibility = View.GONE }
-        root.addView(connLine)
+        left.addView(connLine)
 
         meterBox = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER; visibility = View.GONE; setPadding(dp(8), dp(10), dp(8), dp(10))
@@ -379,21 +384,21 @@ class MainActivity : Activity() {
         meterValue = TextView(this).apply { textSize = 56f; typeface = Typeface.DEFAULT_BOLD; gravity = Gravity.CENTER; setTextColor(OK) }
         meterHint = TextView(this).apply { textSize = 13f; setTextColor(MUT); gravity = Gravity.CENTER }
         meterBox.addView(meterValue); meterBox.addView(meterHint)
-        root.addView(meterBox)
+        left.addView(meterBox)
 
         // zakładki: Sieci (lista) | Kanały (wykres zatłoczenia i rekomendacje) – jedno i drugie naraz się nie mieści
         val tabs = LinearLayout(this).apply { setPadding(dp(8), dp(4), dp(8), dp(8)) }
         tabNets = pill(T("nets"), 14f) { showView(false) }
         tabChan = pill(T("chans"), 14f) { showView(true) }
         tabs.addView(tabNets, cell(38)); tabs.addView(tabChan, cell(38))
-        root.addView(tabs)
+        left.addView(tabs)
 
         adapter = NetAdapter()
         list = ListView(this).apply {
             this.adapter = this@MainActivity.adapter; divider = null; selector = android.graphics.drawable.ColorDrawable(Color.TRANSPARENT)
             setOnItemClickListener { _, _, pos, _ -> selected = nets[pos].bssid; refresh() }
         }
-        root.addView(list, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        right.addView(list, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
 
         chanView = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE }
         rec = TextView(this).apply { setTextColor(INK); textSize = 13f; setPadding(dp(16), dp(8), dp(16), dp(6)) }
@@ -402,8 +407,34 @@ class MainActivity : Activity() {
         chanView.addView(bandRow)
         chart = ChartView(this)
         chanView.addView(chart, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
-        root.addView(chanView, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
-        root.addView(PakerAds.view(this, "wifi-scanner"))
+        right.addView(chanView, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        val body = LinearLayout(this).apply { addView(left); addView(right) }
+        root.addView(body, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        val ads = PakerAds.view(this, "wifi-scanner")
+        root.addView(ads)
+        // pionowo: przyciski nad listą; bokiem: cienka belka, po lewej przyciski, po prawej sieci albo wykres
+        arrange = {
+            val side = PakerAds.sideways(this)
+            val match = ViewGroup.LayoutParams.MATCH_PARENT
+            head.minimumHeight = dp(if (side) 40 else 56)
+            head.setPadding(dp(12), dp(if (side) 2 else 6), dp(12), dp(if (side) 2 else 6))
+            body.orientation = if (side) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
+            left.layoutParams = if (side) LinearLayout.LayoutParams(0, match, 0.8f) else LinearLayout.LayoutParams(match, ViewGroup.LayoutParams.WRAP_CONTENT)
+            right.layoutParams = if (side) LinearLayout.LayoutParams(0, match, 1f) else LinearLayout.LayoutParams(match, 0, 1f)
+            right.setPadding(0, dp(if (side) 8 else 0), 0, 0)
+            meterValue.textSize = if (side) 38f else 56f
+        }
+        arrange()
+        // na Androidzie 9 i nowszym rysujemy też obok wycięcia aparatu, a treść odsuwamy od niego
+        if (Build.VERSION.SDK_INT >= 28) {
+            window.attributes = window.attributes.apply { layoutInDisplayCutoutMode = android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES }
+            root.clipToPadding = false
+            root.setOnApplyWindowInsetsListener { v, ins ->
+                val cut = ins.displayCutout
+                val l = maxOf(0, (cut?.safeInsetLeft ?: 0)); val r = maxOf(0, (cut?.safeInsetRight ?: 0))
+                v.setPadding(l, v.paddingTop, r, v.paddingBottom); PakerAds.edge(ads, l, r); ins
+            }
+        }
         showView(false)
         window.statusBarColor = PANEL; window.navigationBarColor = PANEL
         @Suppress("DEPRECATION")
