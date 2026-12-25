@@ -510,7 +510,7 @@ class MainActivity : Activity() {
         val modes = listOf("auto", "light", "dark")
         val version = try { packageManager.getPackageInfo(packageName, 0).versionName } catch (_: Exception) { "" }
         PakerSettings(this, dark).show(T("settings"), T("close"), modes.map { T(it) }, modes.indexOf(T.theme(this)), T("language"), T("system"), T.CODES.zip(T.NAMES), T.lang(this),
-            listOf<Pair<String, () -> Unit>>("${T("site")} · v$version" to { try { startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://pakersoft.com/?app=wifi-scanner"))) } catch (_: Exception) { } }),
+            listOf<Pair<String, () -> Unit>>(T("how") to { try { startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://pakersoft.com/pomoc/?app=wifi-scanner&lang=${T.lang(this) ?: java.util.Locale.getDefault().language}"))) } catch (_: Exception) { } }, "${T("site")} · v$version" to { try { startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://pakersoft.com/?app=wifi-scanner"))) } catch (_: Exception) { } }),
             onTheme = { T.setTheme(this, modes[it]); recreate() }, onLanguage = { T.setLang(this, it); recreate() })
     }
 

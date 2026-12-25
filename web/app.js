@@ -5,11 +5,13 @@
   const $ = (s) => document.querySelector(s);
   const state = { nets: [], sel: null, sort: { k: 'dbm', d: -1 }, hist: Object.create(null), timer: null, finder: false, audio: null, busy: false };
 
+  const NAME = ({"pl": "Skaner Wi-Fi", "en": "WiFi Scanner", "de": "WLAN-Scanner", "fr": "Scanner Wi-Fi", "es": "Escáner Wi-Fi", "it": "Scanner Wi-Fi", "pt": "Scanner de Wi-Fi", "nl": "Wifi-scanner", "cs": "Skener Wi-Fi", "sk": "Skener Wi-Fi", "uk": "Сканер Wi-Fi", "ru": "Сканер Wi-Fi", "tr": "Wi-Fi Tarayıcı", "zh": "Wi-Fi 扫描器"})[window.PakerI18n ? window.PakerI18n.lang : 'pl'] || 'WiFi Scanner'; // nazwa w języku programu
+  if (desktop) document.title = NAME + ' by Paker';
   /* ---------- układ ---------- */
   $('#app').innerHTML = `
   <header>
     <img class="logo" src="icon.png" alt="">
-    <div><h1>WiFi Scanner by Paker</h1><small>znajdzie każdą sieć</small></div>
+    <div><h1 data-notr>${NAME} by Paker</h1><small>znajdzie każdą sieć</small></div>
     <div class="sp"></div><span id="status" style="color:var(--mut)"></span><select id="lang" aria-label="Language" data-notr style="width:auto;margin-left:8px"></select>
   </header>
   <div class="bar">
@@ -20,7 +22,7 @@
     <select id="band"><option value="">Wszystkie pasma</option><option>2.4 GHz</option><option>5 GHz</option><option>6 GHz</option></select>
     <button class="btn" id="finder">Szukaj routera</button>
     <div class="sp"></div>
-    <button class="btn" id="csv">CSV</button><button class="btn" id="json">JSON</button>
+    <button class="btn" id="howTo" type="button">Jak to działa</button><button class="btn" id="csv">CSV</button><button class="btn" id="json">JSON</button>
   </div>
   <div id="err" class="err" hidden></div>
   <nav class="views"><button class="vtab on" data-v="sieci">Sieci</button><button class="vtab" data-v="kanaly">Kanały</button></nav>
@@ -139,7 +141,7 @@
       const cnt = state.nets.filter((n) => n.band === band).length;
       if (best) parts.push(`<div class="rec"><b>${best}</b><div>Najlepszy kanał w paśmie ${band}<br><span style="color:var(--mut)">${cnt} sieci w paśmie${band === '2.4 GHz' ? ' · brane pod uwagę kanały 1, 6, 11' : band === '5 GHz' ? ' · tylko 36–48' : ''}</span></div></div>`);
     }
-    if (parts.length) parts.push(`<div class="note">20 MHz · ${esc("Sprawdź dozwolone kanały w routerze / Check allowed channels on your router")}</div>`);
+    if (parts.length) parts.push(`<div class="note">20 MHz · Sprawdź dozwolone kanały w routerze</div>`);
     const weak = state.nets.filter((n) => n.securityLevel === 0);
     if (weak.length) parts.push(`<div class="note" style="padding:6px 0 0;color:var(--warn)">Uwaga: ${weak.length} sieci bez ochrony lub z WEP — nie łącz się z nimi bez VPN.</div>`);
     el.innerHTML = parts.join('<div style="height:10px"></div>') || '<div class="empty" style="padding:10px">Brak danych.</div>';
@@ -331,4 +333,24 @@
     render();
   }
   if (desktop) render();
+})();
+
+/* instrukcja „Jak to działa” (wspólna dla programów: pakersoft.com/pomoc) */
+(function () {
+  var b = document.getElementById('howTo'); if (!b) return;
+  var T = window.T || function (s) { return s; }, root = document.documentElement;
+  b.addEventListener('click', function () {
+    var title = T('Jak to działa'), off = !navigator.onLine, d = document.createElement('div'), g = document.querySelector('#finder').classList.contains('pri') ? 2 : document.querySelector('main').dataset.view === 'kanaly' ? 1 : 0;
+    d.className = 'guide'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-modal', 'true'); d.setAttribute('aria-label', title); d.setAttribute('data-notr', '');
+    d.innerHTML = '<div class="gbox"><div class="ghead"><b></b><button type="button" class="gx">×</button></div></div>';
+    d.querySelector('b').textContent = title; var x = d.querySelector('.gx'); x.title = x.ariaLabel = T('Zamknij');
+    var f = document.createElement(off ? 'p' : 'iframe'); f.title = title;
+    if (off) f.textContent = T('Do obejrzenia instrukcji potrzebny jest internet.');
+    else f.src = 'https://pakersoft.com/pomoc/?app=wifi-scanner&embed=1&g=' + g + '&lang=' + ((window.PakerI18n && PakerI18n.lang) || 'pl') + '&theme=' + (root.dataset.theme || 'light');
+    d.firstChild.appendChild(f);
+    function close() { d.remove(); document.removeEventListener('keydown', key); b.focus(); }
+    function key(e) { if (e.key === 'Escape') close(); }
+    document.addEventListener('keydown', key); d.addEventListener('click', function (e) { if (e.target === d || e.target === x) close(); });
+    document.body.appendChild(d); x.focus();
+  });
 })();

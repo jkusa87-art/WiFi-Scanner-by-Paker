@@ -74,6 +74,7 @@ internal object T {
         "dark" to arrayOf("ciemny", "dark", "dunkel", "sombre", "oscuro", "scuro", "escuro", "donker", "tmavý", "tmavý", "темна", "тёмная", "koyu", "深色"),
         "language" to arrayOf("Język", "Language", "Sprache", "Langue", "Idioma", "Lingua", "Idioma", "Taal", "Jazyk", "Jazyk", "Мова", "Язык", "Dil", "语言"),
         "system" to arrayOf("Język systemu", "System language", "Systemsprache", "Langue du système", "Idioma del sistema", "Lingua di sistema", "Idioma do sistema", "Systeemtaal", "Jazyk systému", "Jazyk systému", "Мова системи", "Язык системы", "Sistem dili", "系统语言"),
+        "how" to arrayOf("Jak to działa", "How it works", "So funktioniert es", "Comment ça marche", "Cómo funciona", "Come funziona", "Como funciona", "Zo werkt het", "Jak to funguje", "Ako to funguje", "Як це працює", "Как это работает", "Nasıl çalışır", "使用方法"),
         "site" to arrayOf("Strona programu", "Program website", "Programm-Website", "Site du programme", "Sitio del programa", "Sito del programma", "Site do programa", "Website van het programma", "Web programu", "Web programu", "Сайт програми", "Сайт программы", "Program web sitesi", "程序网站"),
     )
 }
