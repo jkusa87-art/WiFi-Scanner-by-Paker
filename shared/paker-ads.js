@@ -288,9 +288,9 @@
   var H = document.documentElement, KEYS = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] };
   var SEL = 'a[href],button,input:not([type=hidden]),select,textarea,summary,label[for],[tabindex]:not([tabindex="-1"]),[role=button],[role=link],[role=tab],[role=option],[role=menuitem],[role=switch],[role=checkbox],[onclick],[data-strona],[data-okno]';
   var on = false, last = null, at = null;
-  function off() { return H.classList.contains('tv') || H.getAttribute('data-pilot') === 'off'; }
+  function off() { return !!window.PakerPilotHold || H.classList.contains('tv') || H.getAttribute('data-pilot') === 'off'; }
   function css() {
-    if (css.done) return; css.done = true;
+    if (css.done || window.PakerPilotCss) return; css.done = true; /* w przeglądarce styl dodaje rozszerzenie */
     var t = 'html.paker-pilot :focus{outline:3px solid #f97316!important;outline-offset:2px!important;box-shadow:0 0 0 2px #fff,0 0 0 9px rgba(249,115,22,.35)!important}html.paker-pilot [data-strona]:focus,html.paker-pilot [data-okno]:focus{outline-offset:-3px!important;box-shadow:none!important}html.paker-pilot{scroll-padding:70px 0}';
     try { var s = new CSSStyleSheet(); s.replaceSync(t); document.adoptedStyleSheets = document.adoptedStyleSheets.concat([s]); }
     catch (e) { var st = document.createElement('style'); st.textContent = t; (document.head || H).appendChild(st); }
@@ -320,13 +320,14 @@
     var out = [], seen = new Set(), all = document.querySelectorAll(SEL), i;
     function add(e) { if (seen.has(e)) return; seen.add(e); if (e.hasAttribute('tabindex') && !e.matches('a,button,input,select,textarea,summary,[role],[data-strona],[data-okno],[onclick]') && e.querySelector('button,a[href],input:not([type=file]):not([type=hidden]),[tabindex]')) return; /* pojemnik na przyciski */ if (e.hasAttribute('data-strona') && hasButton(e)) return; var r = box(e); if (shown(e, r)) out.push({ e: e, r: r }); }
     for (i = 0; i < all.length; i++) { var e = all[i]; if (e.tagName === 'LABEL') { var f = document.getElementById(e.htmlFor); if (f && box(f).width >= 6) continue; } add(e); }
+    if (window.PakerPilotFrames) document.querySelectorAll('iframe').forEach(function (f) { if (f.offsetWidth > 120 && f.offsetHeight > 60) add(f); }); /* ramki z naszym pilotem w środku */
     /* klikalne kafelki bez roli: poznajemy po kursorze */
     var any = document.body.getElementsByTagName('*'); if (any.length < 2500) for (i = 0; i < any.length; i++) { var x = any[i]; if (seen.has(x) || !x.offsetWidth || x.closest('a[href],button,select,label,svg,summary')) continue; if (getComputedStyle(x).cursor === 'pointer' && getComputedStyle(x.parentElement).cursor !== 'pointer') add(x); }
     return out;
   }
   function hasButton(e) { var b = e.querySelectorAll('button'); for (var i = 0; i < b.length; i++) if (b[i].offsetWidth) return true; return false; }
   function focus(e) {
-    if (!e.matches('a[href],button,input,select,textarea,summary,[tabindex]')) e.setAttribute('tabindex', '-1');
+    if (!e.matches('a[href],button,input,select,textarea,summary,[tabindex],iframe')) e.setAttribute('tabindex', '-1');
     e.focus({ preventScroll: true }); last = e;
     var r = box(e); if (r.height < innerHeight * .8) e.scrollIntoView({ block: 'nearest', inline: 'nearest' }); at = box(e);
     if (e.hasAttribute('data-okno') && window.PakerPilotEdge) window.PakerPilotEdge('okno'); /* w tym miejscu leży druga strona (np. serwis z muzyką) */
@@ -338,6 +339,8 @@
       var main, side, over;
       if (d[0]) { main = d[0] > 0 ? r.left - from.right : from.left - r.right; if (d[0] > 0 ? (r.left + r.right) / 2 <= cx + 2 : (r.left + r.right) / 2 >= cx - 2) continue; over = Math.min(r.bottom, from.bottom) - Math.max(r.top, from.top); side = Math.abs((r.top + r.bottom) / 2 - cy); }
       else { main = d[1] > 0 ? r.top - from.bottom : from.top - r.bottom; if (d[1] > 0 ? (r.top + r.bottom) / 2 <= cy + 2 : (r.top + r.bottom) / 2 >= cy - 2) continue; over = Math.min(r.right, from.right) - Math.max(r.left, from.left); side = Math.abs((r.left + r.right) / 2 - cx); }
+      /* przycisk w przycisku, np. trzy kropki w wierszu z plikiem */
+      if (d[0] && document.activeElement && (document.activeElement.contains(e) || e.contains(document.activeElement))) { main = 0; over = 1; side = 0; }
       if (main < -Math.max(12, (d[0] ? Math.min(r.width, from.right - from.left) : Math.min(r.height, from.bottom - from.top)) * .6)) continue;
       if (d[0] && over <= 0) { if (side > 260) continue; side *= 4; }
       var cost = Math.max(0, main) * 1.5 + (over > 0 ? side * .07 : side * 2 + 40);
@@ -395,8 +398,8 @@
   /* przejście w bok albo w pionie; false = nie ma dokąd. Program z dwoma oknami (strona w stronie) podaje PakerPilotEdge i przejmuje klawisz na krawędzi */
   function go(d, a) {
     wake(); var items = list(), to = null;
-    if (a && a !== document.body && a !== H && a.tagName !== 'IFRAME') to = best(box(a), d, items);
-    else if (at) { /* zaznaczony element zniknął po odświeżeniu listy: wracamy w to samo miejsce */ to = near(items) || best(at, d, items); }
+    if (a && a !== document.body && a !== H && (a.tagName !== 'IFRAME' || window.PakerPilotFrames)) to = best(box(a), d, items);
+    else if (at) { /* zaznaczony element zniknął po odświeżeniu listy: wracamy w to samo miejsce */ to = near(items); var m = !to && last && !last.isConnected && document.querySelector('main,[role=main]'); if (m) to = start(items.filter(function (o) { return m.contains(o.e); })); /* nowa zawartość, np. inny folder: od początku listy */ if (!to) to = best(at, d, items); }
     else to = start(items);
     if (to) { focus(to); return true; }
     var out = window.PakerPilotEdge; return !!(out && !canScroll(d) && out(d[0] ? (d[0] > 0 ? 'right' : 'left') : d[1] > 0 ? 'down' : 'up'));
