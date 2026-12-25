@@ -1,7 +1,5 @@
-## wifi-scanner 1.1.27
+## wifi-scanner 1.1.28
 
-Nowy przycisk „Jak to działa”: krótkie instrukcje do obejrzenia lub przeczytania, na prawdziwych ekranach programu, w 14 językach. Na Androidzie jest w ustawieniach.
+Obsługa pilota telewizora: strzałki przechodzą po przyciskach, pomarańczowa ramka pokazuje, gdzie jesteś, a program ma kafelek na ekranie głównym Android TV. Koperta „Prześlij uwagi” jest dokładnie na środku kółka.
 
-Poprawione: nazwa programu w oknie jest w wybranym języku, dotłumaczone dwa teksty przy wyborze kanału.
-
-New “How it works” button: short guides made with the app's real screens, in 14 languages. On Android it is in settings. Fixed: the app name in the window follows the chosen language.
+TV remote support: arrows move between buttons, an orange frame shows where you are, and the app has a tile on the Android TV home screen. The “Send feedback” envelope is exactly in the middle of its circle.

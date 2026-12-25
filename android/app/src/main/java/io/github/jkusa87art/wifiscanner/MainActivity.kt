@@ -35,6 +35,9 @@ import kotlin.math.roundToInt
 
 /** WiFi Scanner by Paker — znajdzie każdą sieć. */
 class MainActivity : Activity() {
+    /** Pilot telewizora i klawiatura: strzałki chodzą po przyciskach. */
+    override fun dispatchKeyEvent(e: android.view.KeyEvent) = PakerPilot.key(this, e) || super.dispatchKeyEvent(e)
+
 
     data class Net(
         val ssid: String, val bssid: String, val dbm: Int, val freq: Int, val channel: Int,
@@ -491,6 +494,7 @@ class MainActivity : Activity() {
         @Suppress("DEPRECATION")
         window.decorView.systemUiVisibility = if (dark) 0 else View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or (if (Build.VERSION.SDK_INT >= 26) View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR else 0)
         setContentView(root)
+        PakerPilot.attach(window)
     }
 
     private fun shape(fill: Int, line: Int, r: Int) = android.graphics.drawable.GradientDrawable().apply { cornerRadius = dp(r).toFloat(); setColor(fill); setStroke(dp(1), line) }
