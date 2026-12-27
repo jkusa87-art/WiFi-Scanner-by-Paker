@@ -501,6 +501,7 @@ class MainActivity : Activity() {
             right.layoutParams = if (side) LinearLayout.LayoutParams(0, match, 1f) else LinearLayout.LayoutParams(match, 0, 1f)
             right.setPadding(0, dp(if (side) 8 else 0), 0, 0)
             meterValue.textSize = if (side) 38f else 56f
+            meterBox.setPadding(dp(8), dp(if (wide) 2 else 10), dp(8), dp(if (wide) 2 else 10))
             for (r in rows) {
                 r.orientation = if (wide) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
                 for (i in 0 until r.childCount) r.getChildAt(i).layoutParams = if (wide) LinearLayout.LayoutParams(match, dp(46)).apply { setMargins(dp(4), if (i > 0) dp(8) else 0, dp(4), 0) } else cell(40)
@@ -584,7 +585,7 @@ class MainActivity : Activity() {
         }
         markBand()
         val cur = nets.firstOrNull { it.connected }
-        if (cur != null) {
+        if (cur != null && !(finder && PakerAds.wide(this))) { // na telewizorze to miejsce zajmuje duża liczba z siłą sygnału
             connLine.visibility = View.VISIBLE
             connLine.text = buildString {
                 append("${T("connected")}: ${cur.ssid} · ${cur.band}, ${T("channel")} ${cur.channel}")
