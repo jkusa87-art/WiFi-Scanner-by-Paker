@@ -93,6 +93,8 @@ class MainActivity : Activity() {
     private lateinit var tabChan: Button
     private lateinit var chanView: LinearLayout
     private lateinit var bandRow: LinearLayout
+    private lateinit var tabs: LinearLayout
+    private var chanOpen = false
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
@@ -158,6 +160,7 @@ class MainActivity : Activity() {
     private lateinit var need: LinearLayout
     private lateinit var right: LinearLayout
     private lateinit var needTitle: TextView
+    private lateinit var needButton: Button
     private lateinit var needText: TextView
     private var needAsked = ""
 
@@ -173,6 +176,7 @@ class MainActivity : Activity() {
         if (key.isEmpty()) { needAsked = ""; return false }
         status.text = T(when (key) { "needPerm" -> "locPerm"; "needLoc" -> "locOn"; else -> "wifiOff" })
         needTitle.text = T(key); needText.text = T(info)
+        if (PakerAds.wide(this) && !needButton.isInTouchMode && right.findFocus() == null) needButton.requestFocus()
         if (needAsked != key && resumed && key != "needPerm") { // samo wyskakuje, raz dla każdego powodu
             needAsked = key
             android.app.AlertDialog.Builder(this, if (dark) android.R.style.Theme_Material_Dialog_Alert else android.R.style.Theme_Material_Light_Dialog_Alert)
@@ -191,7 +195,8 @@ class MainActivity : Activity() {
         else open(Intent(if (Build.VERSION.SDK_INT >= 29) android.provider.Settings.Panel.ACTION_WIFI else android.provider.Settings.ACTION_WIFI_SETTINGS))
     }
 
-    private fun open(i: Intent) { try { startActivity(i) } catch (_: Exception) { } }
+    /** Telewizory nie mają wszystkich okien ustawień, wtedy otwieramy ustawienia ogólne. */
+    private fun open(i: Intent) { for (x in listOf(i, Intent(android.provider.Settings.ACTION_SETTINGS))) try { startActivity(x); return } catch (_: Exception) { } }
 
     /** GPS albo Wi-Fi włączone z paska szybkich ustawień: skanujemy od razu. */
     private val switched = object : BroadcastReceiver() {
@@ -410,8 +415,9 @@ class MainActivity : Activity() {
         val bar = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(8), dp(8), dp(8), dp(4)) }
         pauseBtn = pill(T("pause"), 14f) { togglePause() }
         finderBtn = pill(T("finder"), 14f) { toggleFinder() }
+        val rows = mutableListOf<LinearLayout>()
         for (pair in listOf(listOf(pill(T("scan"), 14f) { doScan() }.also { mark(it, true) }, pauseBtn), listOf(finderBtn, pill(T("export"), 14f) { export() }))) {
-            bar.addView(LinearLayout(this).apply { pair.forEach { addView(it, cell(40)) } }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
+            bar.addView(LinearLayout(this).apply { pair.forEach { addView(it, cell(40)) }; rows += this }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
         }
         val left = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         right = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
@@ -422,7 +428,8 @@ class MainActivity : Activity() {
         needTitle = TextView(this).apply { textSize = 24f; typeface = Typeface.DEFAULT_BOLD; setTextColor(INK); gravity = Gravity.CENTER }
         needText = TextView(this).apply { textSize = 16f; setTextColor(INK); gravity = Gravity.CENTER; setPadding(0, dp(8), 0, dp(14)) }
         need.addView(needTitle); need.addView(needText)
-        need.addView(pill(T("turnOn"), 17f) { openNeed() }.also { mark(it, true) }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(50)))
+        needButton = pill(T("turnOn"), 17f) { openNeed() }.also { mark(it, true) }
+        need.addView(needButton, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(50)))
         right.addView(need, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { setMargins(dp(12), dp(10), dp(12), dp(10)) })
         left.addView(bar)
 
@@ -440,7 +447,7 @@ class MainActivity : Activity() {
         left.addView(meterBox)
 
         // zakładki: Sieci (lista) | Kanały (wykres zatłoczenia i rekomendacje) – jedno i drugie naraz się nie mieści
-        val tabs = LinearLayout(this).apply { setPadding(dp(8), dp(4), dp(8), dp(8)) }
+        tabs = LinearLayout(this).apply { setPadding(dp(8), dp(4), dp(8), dp(8)) }
         tabNets = pill(T("nets"), 14f) { showView(false) }
         tabChan = pill(T("chans"), 14f) { showView(true) }
         tabs.addView(tabNets, cell(38)); tabs.addView(tabChan, cell(38))
@@ -450,8 +457,14 @@ class MainActivity : Activity() {
         list = ListView(this).apply {
             this.adapter = this@MainActivity.adapter; divider = null; selector = android.graphics.drawable.ColorDrawable(Color.TRANSPARENT)
             setOnItemClickListener { _, _, pos, _ -> selected = nets[pos].bssid; refresh() }
+            // na telewizorze wykres obok od razu wyróżnia sieć, na której stoi ramka pilota
+            onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+                override fun onItemSelected(l: AdapterView<*>?, v: View?, pos: Int, id: Long) { if (PakerAds.wide(this@MainActivity) && hasFocus()) nets.getOrNull(pos)?.let { chart.update(nets, it.bssid); markBand() } }
+                override fun onNothingSelected(l: AdapterView<*>?) {}
+            }
         }
-        right.addView(list, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        val panes = LinearLayout(this)
+        panes.addView(list)
 
         chanView = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE }
         rec = TextView(this).apply { setTextColor(INK); textSize = 13f; setPadding(dp(16), dp(8), dp(16), dp(6)) }
@@ -460,22 +473,33 @@ class MainActivity : Activity() {
         chanView.addView(bandRow)
         chart = ChartView(this)
         chanView.addView(chart, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
-        right.addView(chanView, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        panes.addView(chanView)
+        right.addView(panes, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         val body = LinearLayout(this).apply { addView(left); addView(this@MainActivity.right) }
         root.addView(body, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         val ads = PakerAds.view(this, "wifi-scanner").apply { setBackgroundColor(BG) }
         root.addView(ads)
-        // pionowo: przyciski nad listą; bokiem: cienka belka, po lewej przyciski, po prawej sieci albo wykres
+        // pionowo: przyciski nad listą; bokiem: cienka belka, po lewej przyciski, po prawej sieci albo wykres;
+        // telewizor: trzy kolumny naraz – przyciski jeden pod drugim, lista sieci i wykres kanałów, bez zakładek
         arrange = {
-            val side = PakerAds.sideways(this)
+            val wide = PakerAds.wide(this)
+            val side = wide || PakerAds.sideways(this)
             val match = ViewGroup.LayoutParams.MATCH_PARENT
-            head.minimumHeight = dp(if (side) 44 else 52)
-            head.setPadding(dp(12), dp(2), dp(12), dp(2))
+            head.minimumHeight = dp(if (side && !wide) 44 else 52)
+            head.setPadding(dp(if (wide) 28 else 12), dp(2), dp(if (wide) 28 else 12), dp(2)) // telewizory obcinają krawędzie obrazu
+            body.setPadding(dp(if (wide) 16 else 0), 0, dp(if (wide) 16 else 0), 0)
             body.orientation = if (side) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
-            left.layoutParams = if (side) LinearLayout.LayoutParams(0, match, 0.8f) else LinearLayout.LayoutParams(match, ViewGroup.LayoutParams.WRAP_CONTENT)
+            left.layoutParams = if (side) LinearLayout.LayoutParams(0, match, if (wide) 0.34f else 0.8f) else LinearLayout.LayoutParams(match, ViewGroup.LayoutParams.WRAP_CONTENT)
             right.layoutParams = if (side) LinearLayout.LayoutParams(0, match, 1f) else LinearLayout.LayoutParams(match, 0, 1f)
             right.setPadding(0, dp(if (side) 8 else 0), 0, 0)
             meterValue.textSize = if (side) 38f else 56f
+            for (r in rows) {
+                r.orientation = if (wide) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
+                for (i in 0 until r.childCount) r.getChildAt(i).layoutParams = if (wide) LinearLayout.LayoutParams(match, dp(46)).apply { setMargins(dp(4), if (i > 0) dp(8) else 0, dp(4), 0) } else cell(40)
+            }
+            panes.orientation = if (wide) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
+            for (p in listOf(list, chanView)) p.layoutParams = if (wide) LinearLayout.LayoutParams(0, match, 1f) else LinearLayout.LayoutParams(match, 0, 1f)
+            showView(chanOpen)
         }
         arrange()
         // na Androidzie 9 i nowszym rysujemy też obok wycięcia aparatu, a treść odsuwamy od niego
@@ -488,7 +512,6 @@ class MainActivity : Activity() {
                 v.setPadding(l, v.paddingTop, r, v.paddingBottom); PakerAds.edge(ads, l, r); ins
             }
         }
-        showView(false)
         window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(BG)) // pas przy aparacie w kolorze programu
         window.statusBarColor = PANEL; window.navigationBarColor = PANEL
         @Suppress("DEPRECATION")
@@ -519,11 +542,19 @@ class MainActivity : Activity() {
     }
 
     private fun showView(chan: Boolean) {
-        list.visibility = if (chan) View.GONE else View.VISIBLE
-        chanView.visibility = if (chan) View.VISIBLE else View.GONE
-        meterBox.visibility = if (!chan && finder) View.VISIBLE else View.GONE
+        chanOpen = chan
+        val both = PakerAds.wide(this) // lista i wykres obok siebie
+        tabs.visibility = if (both) View.GONE else View.VISIBLE
+        list.visibility = if (chan && !both) View.GONE else View.VISIBLE
+        chanView.visibility = if (chan || both) View.VISIBLE else View.GONE
+        meterBox.visibility = if ((!chan || both) && finder) View.VISIBLE else View.GONE
         mark(tabNets, !chan); mark(tabChan, chan)
-        if (chan) chart.invalidate()
+        if (chan || both) chart.invalidate()
+    }
+
+    private fun markBand() {
+        val now = chart.shownBand()
+        for (i in 0 until bandRow.childCount) (bandRow.getChildAt(i) as Button).let { mark(it, it.text.toString() == now) }
     }
 
     private fun refresh() {
@@ -533,11 +564,15 @@ class MainActivity : Activity() {
         val weak = nets.count { it.secLevel == 0 }
         rec.text = (if (parts.isEmpty()) T("noData") else T("best") + " (20 MHz)  " + parts.joinToString("  ·  ") + "\n" + T("allowed")) +
             (if (weak > 0) "\n" + T("weak", weak) else "")
-        chart.update(nets, selected)
+        val framed = if (PakerAds.wide(this) && list.hasFocus()) nets.getOrNull(list.selectedItemPosition)?.bssid else null
+        chart.update(nets, framed ?: selected)
         val bandsNow = listOf("2.4 GHz", "5 GHz", "6 GHz").filter { b -> nets.any { it.band == b } }
-        val curBand = chart.shownBand()
-        bandRow.removeAllViews()
-        for (b in bandsNow) bandRow.addView(pill(b, 13f) { chartBand = b; refresh() }.also { mark(it, b == curBand) }, cell(34))
+        // przyciski pasm tworzymy od nowa tylko wtedy, gdy zmienił się ich zestaw – inaczej pilot gubiłby zaznaczenie po każdym skanie
+        if ((0 until bandRow.childCount).map { (bandRow.getChildAt(it) as Button).text.toString() } != bandsNow) {
+            bandRow.removeAllViews()
+            for (b in bandsNow) bandRow.addView(pill(b, 13f) { chartBand = b; refresh() }, cell(34))
+        }
+        markBand()
         val cur = nets.firstOrNull { it.connected }
         if (cur != null) {
             connLine.visibility = View.VISIBLE
