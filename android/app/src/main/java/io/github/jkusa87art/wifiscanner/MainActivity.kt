@@ -502,6 +502,7 @@ class MainActivity : Activity() {
             }
             panes.orientation = if (wide) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
             for (p in listOf(list, chanView)) p.layoutParams = if (wide) LinearLayout.LayoutParams(0, match, 1f) else LinearLayout.LayoutParams(match, 0, 1f)
+            if (Build.VERSION.SDK_INT >= 26) scanBtn.isFocusedByDefault = wide // przystawka z myszką: pierwsza strzałka też zaczyna od „Skanuj”
             showView(chanOpen)
         }
         arrange()
