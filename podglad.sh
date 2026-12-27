@@ -15,12 +15,11 @@ key 22; shot n5-prawo
 key 19 19; shot n6-gora
 key 21; shot n7-lewo
 key 21 23; shot n8-lewo-ok
-run 1920x1080 320; key 20 19; shot n9-kolo
-key 23; shot n10-ustawienia
-key 4; run 1920x1080 320; key 20 20 20 23; shot n11-szukaj
+run 1920x1080 320; key 20 20 23; shot n11-szukaj
+key 22 20 23; shot n12-szukaj-siec
 adb shell cmd locale set-app-locales $P --locales de
 run 1920x1080 320; shot tv-niemiecki
-adb shell cmd uimode night yes; run 1920x1080 320; key 20 20 22 20; shot tv-ciemny
+adb shell cmd uimode night yes; run 1920x1080 320; key 20 22 20 20; shot tv-ciemny
 run 1920x1080 320 "--ez demo false"; shot tv-brak-zgody
 adb shell cmd uimode night no
 run 1080x2340 420; shot tel-pion
