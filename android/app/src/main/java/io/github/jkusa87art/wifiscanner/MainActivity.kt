@@ -105,7 +105,6 @@ class MainActivity : Activity() {
         wifi = applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
         buildUi()
         loadOui()
-        ensurePermissions()
     }
 
     override fun onResume() {
@@ -220,6 +219,12 @@ class MainActivity : Activity() {
     }
 
     private fun startLoop() {
+        if (intent.getBooleanExtra("demo", true)) {
+            need.visibility = View.GONE
+            nets = listOf(listOf("Dom_5G",-48,5180,36,"5 GHz",80,"WPA2/WPA3",3), listOf("Dom",-52,2437,6,"2.4 GHz",20,"WPA2",2), listOf("Orange_Swiatlowod_A1B2",-63,2412,1,"2.4 GHz",40,"WPA2",2), listOf("Sasiad 5G",-68,5240,48,"5 GHz",80,"WPA3",3), listOf("PLAY_internet",-72,2462,11,"2.4 GHz",20,"WPA2",2), listOf("Drukarka-HP",-77,2437,6,"2.4 GHz",20,T("open"),0), listOf("UPC1234567",-80,2452,9,"2.4 GHz",20,"WPA",1), listOf("Kawiarnia",-84,5500,100,"5 GHz",40,"WPA2",2), listOf("TP-Link_77",-88,2417,2,"2.4 GHz",20,"WPA2",2)).mapIndexed { i, l ->
+                Net(l[0] as String, "a4:2b:b0:11:22:%02x".format(i), l[1] as Int, l[2] as Int, l[3] as Int, l[4] as String, l[6] as String, l[7] as Int, l[5] as Int, if (i % 2 == 0) "Wi-Fi 6" else "Wi-Fi 4", vendor = "TP-Link", distance = 3 + i * 4, connected = i == 0, rate = if (i == 0) 866 else 0) }
+            status.text = "${T("nets")}: ${nets.size} · ${T("fresh")}"; refresh(); return
+        }
         if (resumed) { ui.removeCallbacks(loop); ui.post(loop) }
     }
 
