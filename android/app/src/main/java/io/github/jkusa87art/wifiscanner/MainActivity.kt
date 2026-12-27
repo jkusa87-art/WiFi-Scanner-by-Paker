@@ -36,7 +36,7 @@ import kotlin.math.roundToInt
 /** WiFi Scanner by Paker — znajdzie każdą sieć. */
 class MainActivity : Activity() {
     /** Pilot telewizora i klawiatura: strzałki chodzą po przyciskach. */
-    override fun dispatchKeyEvent(e: android.view.KeyEvent) = PakerPilot.key(this, e) || super.dispatchKeyEvent(e)
+    override fun dispatchKeyEvent(e: android.view.KeyEvent) = PakerPilot.key(this, e, if (PakerAds.wide(this) && need.visibility != View.VISIBLE) scanBtn else null) || super.dispatchKeyEvent(e)
 
 
     data class Net(
@@ -88,6 +88,7 @@ class MainActivity : Activity() {
     private lateinit var meterHint: TextView
     private lateinit var finderBtn: Button
     private lateinit var pauseBtn: Button
+    private lateinit var scanBtn: Button
     private lateinit var connLine: TextView
     private lateinit var tabNets: Button
     private lateinit var tabChan: Button
@@ -418,10 +419,11 @@ class MainActivity : Activity() {
 
         // cztery główne przyciski w dwóch rzędach, żeby nazwy mieściły się w każdym języku
         val bar = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(8), dp(8), dp(8), dp(4)) }
+        scanBtn = pill(T("scan"), 14f) { doScan() }.also { mark(it, true) }
         pauseBtn = pill(T("pause"), 14f) { togglePause() }
         finderBtn = pill(T("finder"), 14f) { toggleFinder() }
         val rows = mutableListOf<LinearLayout>()
-        for (pair in listOf(listOf(pill(T("scan"), 14f) { doScan() }.also { mark(it, true) }, pauseBtn), listOf(finderBtn, pill(T("export"), 14f) { export() }))) {
+        for (pair in listOf(listOf(scanBtn, pauseBtn), listOf(finderBtn, pill(T("export"), 14f) { export() }))) {
             bar.addView(LinearLayout(this).apply { pair.forEach { addView(it, cell(40)) }; rows += this }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
         }
         val left = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
@@ -493,6 +495,7 @@ class MainActivity : Activity() {
             head.minimumHeight = dp(if (side && !wide) 44 else 52)
             head.setPadding(dp(if (wide) 28 else 12), dp(2), dp(if (wide) 28 else 12), dp(2)) // telewizory obcinają krawędzie obrazu
             body.setPadding(dp(if (wide) 16 else 0), 0, dp(if (wide) 16 else 0), 0)
+            ads.setPadding(dp(if (wide) 16 else 0), 0, dp(if (wide) 20 else 0), dp(if (wide) 6 else 0))
             body.orientation = if (side) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
             left.layoutParams = if (side) LinearLayout.LayoutParams(0, match, if (wide) 0.34f else 0.8f) else LinearLayout.LayoutParams(match, ViewGroup.LayoutParams.WRAP_CONTENT)
             right.layoutParams = if (side) LinearLayout.LayoutParams(0, match, 1f) else LinearLayout.LayoutParams(match, 0, 1f)
@@ -565,7 +568,7 @@ class MainActivity : Activity() {
     private fun refresh() {
         adapter.notifyDataSetChanged()
         val parts = mutableListOf<String>()
-        for (b in listOf("2.4 GHz", "5 GHz", "6 GHz")) bestChannel(b)?.let { parts += "$b: ${it.ch} (${it.load}%)" }
+        for (b in listOf("2.4 GHz", "5 GHz", "6 GHz")) bestChannel(b)?.let { parts += "$b: ${it.ch} (${it.load}%)".replace(' ', '\u00A0') }
         val weak = nets.count { it.secLevel == 0 }
         rec.text = (if (parts.isEmpty()) T("noData") else T("best") + " (20 MHz)  " + parts.joinToString("  ·  ") + "\n" + T("allowed")) +
             (if (weak > 0) "\n" + T("weak", weak) else "")
@@ -667,7 +670,7 @@ class MainActivity : Activity() {
                 text = buildString {
                     append("${T("channel")} ${n.channel} · ${n.band} · ${n.width} MHz")
                     if (n.std.isNotEmpty()) append(" · ${n.std}")
-                    if (n.distance > 0) append(" · " + T("approx", n.distance))
+                    if (n.distance > 0) append(" · " + T("approx", n.distance).replace(' ', '\u00A0'))
                     append("\n${n.bssid}")
                     if (n.vendor.isNotEmpty()) append(" · ${n.vendor}")
                 }
