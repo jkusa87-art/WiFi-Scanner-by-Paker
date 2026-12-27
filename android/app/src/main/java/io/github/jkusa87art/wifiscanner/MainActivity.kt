@@ -526,6 +526,7 @@ class MainActivity : Activity() {
         window.decorView.systemUiVisibility = if (dark) 0 else View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or (if (Build.VERSION.SDK_INT >= 26) View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR else 0)
         setContentView(root)
         PakerPilot.attach(window)
+        if (PakerAds.wide(this)) root.post { if (!root.isInTouchMode && need.visibility != View.VISIBLE) scanBtn.requestFocus() } // inaczej system zaczyna od koła zębatego
     }
 
     private fun shape(fill: Int, line: Int, r: Int) = android.graphics.drawable.GradientDrawable().apply { cornerRadius = dp(r).toFloat(); setColor(fill); setStroke(dp(1), line) }
