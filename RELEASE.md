@@ -1,5 +1,5 @@
-## wifi-scanner 1.1.28
+## wifi-scanner 1.1.29
 
-Obsługa pilota telewizora: strzałki przechodzą po przyciskach, pomarańczowa ramka pokazuje, gdzie jesteś, a program ma kafelek na ekranie głównym Android TV. Koperta „Prześlij uwagi” jest dokładnie na środku kółka.
+Nowy układ na telewizor i tablet trzymany poziomo: przyciski, lista sieci i wykres kanałów są widoczne naraz, obok siebie. Pilot zaczyna od „Skanuj”, a wykres od razu wyróżnia sieć, na której stoi pomarańczowa ramka. Układ na telefonie się nie zmienił.
 
-TV remote support: arrows move between buttons, an orange frame shows where you are, and the app has a tile on the Android TV home screen. The “Send feedback” envelope is exactly in the middle of its circle.
+New layout for TVs and tablets held horizontally: buttons, the network list and the channel chart are visible at once, side by side. The remote starts at “Scan”, and the chart highlights the network under the orange frame. The phone layout is unchanged.
