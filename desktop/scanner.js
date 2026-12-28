@@ -25,7 +25,7 @@ public class PakerWlan {
       int c = Marshal.ReadInt32(l);
       for (int i = 0; i < c; i++) {
         byte[] b = new byte[16];
-        Marshal.Copy(IntPtr.Add(l, 8 + i * 532), b, 0, 16);
+        Marshal.Copy(new IntPtr(l.ToInt64() + 8 + i * 532), b, 0, 16);
         Guid g = new Guid(b);
         WlanScan(h, ref g, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero);
       }
