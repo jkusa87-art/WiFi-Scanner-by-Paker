@@ -107,6 +107,7 @@ class MainActivity : Activity() {
         buildUi()
         loadOui()
         ensurePermissions()
+        PakerWersja.check(this, "wifi-scanner", T.lang(this))
     }
 
     override fun onResume() {
