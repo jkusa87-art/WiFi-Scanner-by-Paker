@@ -19,12 +19,12 @@ import android.widget.TextView
 internal class PakerSettings(private val a: Activity, private val dark: Boolean) {
     private val d = a.resources.displayMetrics.density
     private fun dp(v: Int) = (v * d).toInt()
-    private val bg = if (dark) Color.parseColor("#141414") else Color.WHITE
-    private val ink = if (dark) Color.parseColor("#F1F1F1") else Color.parseColor("#1A2233")
-    private val soft = if (dark) Color.parseColor("#B8B8B8") else Color.parseColor("#5D6B82")
-    private val edge = if (dark) Color.parseColor("#3A3A3A") else Color.parseColor("#D5DAE3")
-    private val on = if (dark) Color.parseColor("#1C2B3D") else Color.parseColor("#E3F0FF")
-    private val blue = Color.parseColor("#3B9EFF")
+    private val bg = if (dark) Color.parseColor("#141B2A") else Color.WHITE
+    private val ink = if (dark) Color.parseColor("#F3F6FB") else Color.parseColor("#101828")
+    private val soft = if (dark) Color.parseColor("#B3BFD3") else Color.parseColor("#4B5870")
+    private val edge = if (dark) Color.parseColor("#263147") else Color.parseColor("#E1E6EE")
+    private val on = if (dark) Color.parseColor("#3A2A20") else Color.parseColor("#FFF1E6")
+    private val acc = Color.parseColor("#F97316")
     private val dialog = Dialog(a)
 
     private fun box(fill: Int, line: Int, r: Int) = GradientDrawable().apply { cornerRadius = dp(r).toFloat(); setColor(fill); if (line != 0) setStroke(dp(1), line) }
@@ -32,9 +32,9 @@ internal class PakerSettings(private val a: Activity, private val dark: Boolean)
 
     private fun option(icon: android.graphics.Bitmap, name: String, chosen: Boolean, center: Boolean, act: () -> Unit) = LinearLayout(a).apply {
         gravity = if (center) Gravity.CENTER else Gravity.CENTER_VERTICAL
-        background = box(if (chosen) on else Color.TRANSPARENT, if (chosen) blue else edge, 8)
+        background = box(if (chosen) on else Color.TRANSPARENT, if (chosen) acc else edge, 8)
         setPadding(dp(9), dp(4), dp(7), dp(4)); isClickable = true; isFocusable = true; isSelected = chosen
-        setOnFocusChangeListener { v, f -> v.background = box(if (chosen) on else Color.TRANSPARENT, if (f || chosen) blue else edge, 8) }
+        setOnFocusChangeListener { v, f -> v.background = box(if (chosen) on else Color.TRANSPARENT, if (f || chosen) acc else edge, 8) }
         addView(ImageView(a).apply { setImageBitmap(icon) }, LinearLayout.LayoutParams(dp(24), dp(24)))
         addView(label(name, 14f, ink, chosen).apply { isSingleLine = true; ellipsize = android.text.TextUtils.TruncateAt.END; setPadding(dp(8), 0, 0, 0) })
         setOnClickListener { dialog.dismiss(); act() }
@@ -66,7 +66,7 @@ internal class PakerSettings(private val a: Activity, private val dark: Boolean)
             }
             col.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(6) })
         }
-        for ((name, act) in links) col.addView(label(name, 15f, blue).apply { gravity = Gravity.CENTER_VERTICAL; minHeight = dp(40); isFocusable = true; setOnClickListener { dialog.dismiss(); act() } })
+        for ((name, act) in links) col.addView(label(name, 15f, Color.parseColor(if (dark) "#FDBA74" else "#9A3412")).apply { gravity = Gravity.CENTER_VERTICAL; minHeight = dp(40); isFocusable = true; setOnClickListener { dialog.dismiss(); act() } })
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE)
         dialog.setContentView(ScrollView(a).apply { background = box(bg, edge, 16); clipToOutline = true; addView(col) })
         dialog.window?.apply {
