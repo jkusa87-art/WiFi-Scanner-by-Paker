@@ -8,7 +8,7 @@ const index = path.join(__dirname, 'app', 'index.html');
 let win;
 function createWindow() {
   win = new BrowserWindow({
-    width: 1180, height: 760, minWidth: 760, minHeight: 520, backgroundColor: '#0f1420',
+    width: 1180, height: 760, minWidth: 760, minHeight: 520, backgroundColor: '#0b101b',
     title: 'WiFi Scanner by Paker', icon: path.join(__dirname, 'icon.png'),
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true, webSecurity: true },
   });

@@ -50,13 +50,14 @@ class MainActivity : Activity() {
     data class Load(val ch: Int, val load: Int, val count: Int)
 
     private var dark = true
-    private val BG get() = Color.parseColor(if (dark) "#0D1526" else "#F3F5F9")
-    private val PANEL get() = Color.parseColor(if (dark) "#13203A" else "#FFFFFF")
-    private val CARD get() = Color.parseColor(if (dark) "#18263F" else "#FFFFFF")
-    private val LINE get() = Color.parseColor(if (dark) "#2A3A57" else "#D9DFE9")
-    private val INK get() = Color.parseColor(if (dark) "#E8EEF8" else "#14213A")
-    private val ACC = Color.parseColor("#3B9EFF")
-    private val MUT get() = Color.parseColor(if (dark) "#9FB0C8" else "#5D6B82")
+    private val BG get() = Color.parseColor(if (dark) "#0B101B" else "#F6F7FA")
+    private val PANEL get() = Color.parseColor(if (dark) "#141B2A" else "#FFFFFF")
+    private val CARD get() = Color.parseColor(if (dark) "#141B2A" else "#FFFFFF")
+    private val LINE get() = Color.parseColor(if (dark) "#263147" else "#E1E6EE")
+    private val INK get() = Color.parseColor(if (dark) "#F3F6FB" else "#101828")
+    private val ACC = Color.parseColor("#F97316")
+    private val NAJ get() = Color.parseColor(if (dark) "#3B9EFF" else "#1556A5") // najlepsze zabezpieczenie
+    private val MUT get() = Color.parseColor(if (dark) "#B3BFD3" else "#4B5870")
     private val OK get() = Color.parseColor(if (dark) "#34C98B" else "#0E8F5B")
     private val WARN get() = Color.parseColor(if (dark) "#F5B53D" else "#A86A00")
     private val BAD get() = Color.parseColor(if (dark) "#F0586B" else "#C9283E")
@@ -335,7 +336,7 @@ class MainActivity : Activity() {
     }
 
     private fun colorOf(dbm: Int) = if (dbm >= -67) OK else if (dbm >= -78) WARN else BAD
-    private fun secColor(l: Int) = when (l) { 0 -> BAD; 1 -> WARN; 2 -> OK; else -> ACC }
+    private fun secColor(l: Int) = when (l) { 0 -> BAD; 1 -> WARN; 2 -> OK; else -> NAJ }
 
     private fun blockOf(ch: Int, width: Int, band: String): Int {
         val step = max(1, width / 20) * 4
@@ -530,14 +531,14 @@ class MainActivity : Activity() {
     private fun shape(fill: Int, line: Int, r: Int) = android.graphics.drawable.GradientDrawable().apply { cornerRadius = dp(r).toFloat(); setColor(fill); setStroke(dp(1), line) }
     private fun cell(h: Int) = LinearLayout.LayoutParams(0, dp(h), 1f).apply { setMargins(dp(4), 0, dp(4), 0) }
 
-    /** Standardowy przycisk Paker: zaokrąglony, z cienką ramką; aktywny jest niebieski. */
+    /** Standardowy przycisk Paker: zaokrąglony, z cienką ramką; aktywny jest pomarańczowy. */
     private fun pill(t: String, size: Float, f: () -> Unit) = Button(this).apply {
         text = t; isAllCaps = false; textSize = size; maxLines = 2; stateListAnimator = null; minHeight = 0; minimumHeight = 0; minWidth = 0; minimumWidth = 0
         setPadding(dp(8), 0, dp(8), 0); setOnClickListener { f() }; mark(this, false)
     }
     private fun mark(b: Button, on: Boolean) {
         b.background = android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x33808080), shape(if (on) ACC else CARD, if (on) ACC else LINE, 10), null)
-        b.setTextColor(if (on) Color.parseColor("#06182E") else INK)
+        b.setTextColor(if (on) Color.parseColor("#101828") else INK)
     }
 
     private fun showSettings() {
@@ -657,7 +658,7 @@ class MainActivity : Activity() {
             val n = nets[p]
             val row = LinearLayout(this@MainActivity).apply {
                 setPadding(dp(14), dp(9), dp(14), dp(9)); gravity = Gravity.CENTER_VERTICAL
-                background = shape(if (n.bssid == selected) Color.parseColor(if (dark) "#1C2F50" else "#E3F0FF") else CARD, if (n.bssid == selected) ACC else LINE, 12)
+                background = shape(if (n.bssid == selected) Color.parseColor(if (dark) "#3A2A20" else "#FFF1E6") else CARD, if (n.bssid == selected) ACC else LINE, 12)
             }
             val left = LinearLayout(this@MainActivity).apply { orientation = LinearLayout.VERTICAL }
             left.addView(TextView(this@MainActivity).apply {

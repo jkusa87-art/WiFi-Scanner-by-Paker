@@ -52,7 +52,7 @@
     const cls = n >= 3 ? '' : n === 2 ? 'mid' : 'low';
     return `<span class="bars ${cls}">${[0, 1, 2, 3].map((i) => `<i class="${i < n ? 'on' : ''}" style="height:${5 + i * 3}px"></i>`).join('')}</span>`;
   };
-  const cv = (n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim() || '#8b97b3';
+  const cv = (n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim() || '#b3bfd3';
   const PAL=['#3b9eff','#34c98b','#f5b53d','#f0586b','#b583ff','#4fd1d9','#ff8f5a','#9ad94a','#ff6fb5','#c9b27a'];
   const netColor=(n)=>{ let h=0; for (const c of n.bssid) h=(h*31+c.charCodeAt(0))>>>0; return PAL[h%PAL.length]; };
   const colorOf = (dbm) => (dbm >= -67 ? '#34c98b' : dbm >= -78 ? '#f5b53d' : '#f0586b');
@@ -248,7 +248,7 @@
     [-30, -50, -70, -90].forEach((v) => { const y = 6 + (1 - (v + 100) / 70) * (H - 12); g.beginPath(); g.moveTo(28, y); g.lineTo(w, y); g.stroke(); g.fillText(v, 0, y + 3); });
     if (h.length < 2) return;
     g.beginPath(); h.forEach((p, i) => { const x = 28 + (i / (h.length - 1)) * (w - 30), y = 6 + (1 - (p.dbm + 100) / 70) * (H - 12); i ? g.lineTo(x, y) : g.moveTo(x, y); });
-    g.strokeStyle = '#3b9eff'; g.lineWidth = 2; g.stroke();
+    g.strokeStyle = '#f97316'; g.lineWidth = 2; g.stroke();
   }
 
   /* ---------- tryb „szukaj routera” (dźwięk rośnie z sygnałem) ---------- */
