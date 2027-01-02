@@ -1,0 +1,24 @@
+Performing Streamed Install
+Success
+Starting: Intent { cmp=io.github.jkusa87art.wifiscanner/.MainActivity }
+Status: ok
+LaunchState: COLD
+Activity: io.github.jkusa87art.wifiscanner/.MainActivity
+TotalTime: 3186
+WaitTime: 3478
+Complete
+stan na starcie: kanaly
+OK w lewo: kanaly
+BLAD w prawo
+BLAD przewijanie zmienia zakladke
+3321
+01-02 07:24:17.979   881   881 I AndroidRuntime: VM exiting with result code 0, cleanup skipped.
+01-02 07:24:49.265  3926  3926 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+01-02 07:24:49.285  3926  3926 I AndroidRuntime: Using default boot image
+01-02 07:24:49.285  3926  3926 I AndroidRuntime: Leaving lock profiling enabled
+01-02 07:24:49.689  3926  3926 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+01-02 07:24:52.140  3926  3926 D AndroidRuntime: Shutting down VM
+01-02 07:24:56.255  4281  4281 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+01-02 07:24:56.274  4281  4281 I AndroidRuntime: Using default boot image
+01-02 07:24:56.274  4281  4281 I AndroidRuntime: Leaving lock profiling enabled
+01-02 07:24:56.544  4281  4281 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
