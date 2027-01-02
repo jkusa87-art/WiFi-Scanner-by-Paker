@@ -549,6 +549,23 @@ class MainActivity : Activity() {
             onTheme = { T.setTheme(this, modes[it]); recreate() }, onLanguage = { T.setLang(this, it); recreate() })
     }
 
+    /** Zakładki przesuwane palcem: w lewo następna, w prawo poprzednia, jak w pozostałych programach Paker. */
+    private var swipeX = -1f; private var swipeY = 0f
+    override fun dispatchTouchEvent(e: android.view.MotionEvent): Boolean {
+        when (e.actionMasked) {
+            android.view.MotionEvent.ACTION_DOWN -> { swipeX = if (e.x < dp(24) || e.x > window.decorView.width - dp(24)) -1f else e.x; swipeY = e.y } // przy krawędzi Android ma swój gest Wstecz
+            android.view.MotionEvent.ACTION_POINTER_DOWN -> swipeX = -1f
+            android.view.MotionEvent.ACTION_UP -> if (swipeX >= 0 && tabs.visibility == View.VISIBLE) {
+                val x = e.x - swipeX; val y = e.y - swipeY; swipeX = -1f
+                if (kotlin.math.abs(x) >= dp(60) && kotlin.math.abs(x) >= 2 * kotlin.math.abs(y) && e.eventTime - e.downTime <= 800 && (x < 0) != chanOpen) {
+                    val stop = android.view.MotionEvent.obtain(e).apply { action = android.view.MotionEvent.ACTION_CANCEL }; super.dispatchTouchEvent(stop); stop.recycle() // ruch nie jest kliknięciem w sieć
+                    showView(x < 0); return true
+                }
+            }
+        }
+        return super.dispatchTouchEvent(e)
+    }
+
     private fun showView(chan: Boolean) {
         chanOpen = chan
         val both = PakerAds.wide(this) // lista i wykres obok siebie
